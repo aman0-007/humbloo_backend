@@ -18,7 +18,10 @@ const findConflicts = async (db, { email = null, phone = null, exceptUserId = nu
     (
         await db.query(
             `SELECT user_id, email, phone_number, is_active FROM users
-             WHERE (LOWER(email) = $1::text OR phone_number = $2::text) AND ($3::uuid IS NULL OR user_id <> $3::uuid)`,
+             WHERE (
+                 LOWER(email) = LOWER($1::text)
+                 OR ($2::text IS NOT NULL AND regexp_replace(phone_number, '\\D', '', 'g') = regexp_replace($2::text, '\\D', '', 'g'))
+             ) AND ($3::uuid IS NULL OR user_id <> $3::uuid)`,
             [email, phone, exceptUserId]
         )
     ).rows;
@@ -34,13 +37,13 @@ const findProfile = async (db, userId) =>
     ).rows[0];
 
 /** Stores the new hash and invalidates every token issued so far. */
-const updatePassword = async (db, userId, passwordHash) =>
+const updatePassword = async (db, userId, passwordHash, expectedHash = null) =>
     (
         await db.query(
             `UPDATE users SET password_hash = $1, token_version = token_version + 1
-             WHERE user_id = $2 AND is_active = TRUE
+             WHERE user_id = $2 AND is_active = TRUE AND ($3::text IS NULL OR password_hash = $3::text)
              RETURNING user_id, role, token_version`,
-            [passwordHash, userId]
+            [passwordHash, userId, expectedHash]
         )
     ).rows[0];
 
@@ -49,7 +52,7 @@ const markEmailVerified = async (db, userId, email) =>
     (
         await db.query(
             `UPDATE users SET email_verified_at = COALESCE(email_verified_at, CURRENT_TIMESTAMP)
-             WHERE user_id = $1 AND email = $2 AND is_active = TRUE RETURNING user_id`,
+             WHERE user_id = $1 AND LOWER(email) = LOWER($2) AND is_active = TRUE RETURNING user_id`,
             [userId, email]
         )
     ).rows[0];

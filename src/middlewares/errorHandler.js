@@ -4,14 +4,16 @@ const { AppError, notFound, fromDatabaseError } = require('../common/errors');
 const NOT_FOUND_PAGE = path.join(__dirname, '../../404.html');
 
 function notFoundHandler(req, res, next) {
-    if (req.path.startsWith('/api')) return next(notFound('Endpoint not found.'));
+    if (/^\/api(\/|$)/i.test(req.path)) return next(notFound('Endpoint not found.'));
     return res.status(404).sendFile(NOT_FOUND_PAGE);
 }
 
 function toAppError(err) {
     if (err instanceof AppError) return err;
-    if (err.type === 'entity.parse.failed') return new AppError(400, 'INVALID_JSON', 'The request body is not valid JSON.');
-    if (err.type === 'entity.too.large') return new AppError(413, 'PAYLOAD_TOO_LARGE', 'The request is too large.');
+    if (err?.type === 'entity.parse.failed') return new AppError(400, 'INVALID_JSON', 'The request body is not valid JSON.');
+    if (err?.type === 'entity.too.large') return new AppError(413, 'PAYLOAD_TOO_LARGE', 'The request is too large.');
+    if (err?.type === 'encoding.unsupported') return new AppError(415, 'UNSUPPORTED_MEDIA_TYPE', 'The request encoding is not supported.');
+    if (err?.type === 'request.aborted') return new AppError(400, 'REQUEST_ABORTED', 'The request was aborted before completion.');
     return fromDatabaseError(err) || new AppError(500, 'INTERNAL_ERROR', 'Something went wrong. Please try again later.');
 }
 

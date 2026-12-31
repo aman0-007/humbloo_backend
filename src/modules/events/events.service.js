@@ -1,6 +1,7 @@
 const { pool, withTransaction } = require('../../config/database');
 const { badRequest, notFound } = require('../../common/errors');
 const { splitCount } = require('../../common/http');
+const { istInstant } = require('../../common/time');
 const repository = require('./events.repository');
 const timeline = require('./timeline.repository');
 const rules = require('./events.rules');
@@ -34,7 +35,8 @@ const update = (eventId, changes, adminId) =>
 
         const defined = Object.fromEntries(Object.entries(changes).filter(([, v]) => v !== undefined));
         const merged = { ...current, ...defined };
-        rules.assertValidEvent(merged, { mustBeInFuture: merged.event_date !== current.event_date });
+        const scheduleChanged = merged.event_date !== current.event_date || merged.start_time !== current.start_time;
+        rules.assertValidEvent(merged, { mustBeInFuture: scheduleChanged, now: current.db_now });
         const registered = await repository.countRegistered(client, eventId);
         if (merged.max_volunteers != null && merged.max_volunteers < registered) {
             throw badRequest(`Maximum volunteers cannot be lower than the ${registered} already registered.`);
@@ -42,7 +44,16 @@ const update = (eventId, changes, adminId) =>
 
         const updated = await repository.update(client, eventId, defined);
         await timeline.log(client, eventId, adminId, ACTIONS.updated);
-        await promoteWaitlist(client, eventId);
+        const freedCapacity =
+            merged.max_volunteers !== current.max_volunteers &&
+            (merged.max_volunteers == null || (current.max_volunteers != null && merged.max_volunteers > current.max_volunteers));
+        if (freedCapacity) {
+            await promoteWaitlist(client, eventId, {
+                ...updated,
+                starts_at: istInstant(updated.event_date, updated.start_time),
+                db_now: current.db_now,
+            });
+        }
         return updated;
     });
 
@@ -61,7 +72,7 @@ const transition = ({ from, to, error, action, before }) => (eventId, adminId) =
 const publish = transition({
     from: ['draft'], to: 'published', error: 'Only Draft events can be published.', action: ACTIONS.published,
     before: async (_client, event) => {
-        if (new Date() >= event.starts_at) throw badRequest('This event has already started. Change its date before publishing.');
+        if (event.db_now >= event.starts_at) throw badRequest('This event has already started. Change its date before publishing.');
         return { registration_open: true };
     },
 });
@@ -69,7 +80,7 @@ const publish = transition({
 const complete = transition({
     from: ['published'], to: 'completed', error: 'Only published events can be completed.', action: ACTIONS.completed,
     before: async (client, event) => {
-        if (new Date() < event.ends_at) throw badRequest('The event cannot be completed before its scheduled end time.');
+        if (event.db_now < event.ends_at) throw badRequest('The event cannot be completed before its scheduled end time.');
         await attendance.setStatusForEvent(client, event.event_id, ['registered'], 'absent');
         await attendance.setStatusForEvent(client, event.event_id, ['waitlisted'], 'withdrawn');
         await attendance.checkOutRemaining(client, event.event_id, event.ends_at);
@@ -81,7 +92,7 @@ const cancel = transition({
     from: ['draft', 'published'], to: 'cancelled', error: 'Only Draft or Published events can be cancelled.', action: ACTIONS.cancelled,
     before: async (client, event) => {
         await attendance.setStatusForEvent(client, event.event_id, ['registered', 'waitlisted', 'absent'], 'withdrawn');
-        await attendance.checkOutRemaining(client, event.event_id, new Date());
+        await attendance.checkOutRemaining(client, event.event_id, event.db_now);
         return { registration_open: false };
     },
 });
@@ -96,24 +107,31 @@ const remove = (eventId, adminId) =>
         const event = await repository.lock(client, eventId);
         if (!event) throw notFound('Event not found or already deleted.');
         const isOpen = ['draft', 'published'].includes(event.status);
-        if (isOpen) await attendance.setStatusForEvent(client, eventId, ['registered', 'waitlisted', 'absent'], 'withdrawn');
+        if (isOpen) {
+            await attendance.setStatusForEvent(client, eventId, ['registered', 'waitlisted', 'absent'], 'withdrawn');
+            if (event.status === 'published') await attendance.checkOutRemaining(client, eventId, event.db_now);
+        }
         const updated = await repository.update(client, eventId, {
-            is_deleted: true, deleted_at: new Date(), deleted_by: adminId, status: isOpen ? 'cancelled' : undefined,
+            is_deleted: true, deleted_at: event.db_now, deleted_by: adminId, status: isOpen ? 'cancelled' : undefined,
+            registration_open: isOpen ? false : undefined,
         });
         await timeline.log(client, eventId, adminId, ACTIONS.deleted);
         return updated;
     });
 
-const createQrToken = (eventId, type, adminId) =>
-    withTransaction(async (client) => {
-        const event = await repository.lock(client, eventId);
-        if (!event) throw notFound('Event not found.');
-        rules.assertQrWindow(event, type);
-        await timeline.logHourly(client, eventId, adminId, type === 'checkin' ? ACTIONS.checkinQr : ACTIONS.checkoutQr);
-        return { type, token: signQrToken(eventId, type), refreshIntervalMs: QR_REFRESH_MS };
-    });
+async function createQrToken(eventId, type, adminId) {
+    const event = await repository.findForQr(pool, eventId);
+    if (!event) throw notFound('Event not found.');
+    rules.assertQrWindow(event, type, event.db_now);
+    await timeline.logHourly(pool, eventId, adminId, type === 'checkin' ? ACTIONS.checkinQr : ACTIONS.checkoutQr);
+    return { type, token: signQrToken(eventId, type), refreshIntervalMs: QR_REFRESH_MS };
+}
 
-const listForAdmin = async (filters) => splitCount(await repository.listForAdmin(pool, filters));
+async function listForAdmin(filters) {
+    const raw = await repository.listForAdmin(pool, filters);
+    const fallbackTotal = !raw.length && filters.offset > 0 ? await repository.countForAdmin(pool, filters) : 0;
+    return splitCount(raw, fallbackTotal);
+}
 
 async function getForAdmin(eventId) {
     const event = await repository.findForAdmin(pool, eventId);
@@ -130,7 +148,9 @@ async function getLatestPublic() {
 }
 
 async function listPublic(filters) {
-    const { rows, total } = splitCount(await repository.listPublic(pool, filters));
+    const raw = await repository.listPublic(pool, filters);
+    const fallbackTotal = !raw.length && filters.offset > 0 ? await repository.countPublic(pool, filters) : 0;
+    const { rows, total } = splitCount(raw, fallbackTotal);
     return { rows: rows.map(withRegistrationStatus), total };
 }
 

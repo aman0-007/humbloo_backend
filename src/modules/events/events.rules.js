@@ -11,6 +11,7 @@ function assertValidEvent(event, { mustBeInFuture = true, now = new Date() } = {
 
     const start = istInstant(event.event_date, event.start_time);
     const end = istInstant(event.event_date, event.end_time);
+    if (mustBeInFuture && start < now) throw badRequest('Event start time cannot be in the past.');
     if (start >= end) throw badRequest('End time must be after start time.');
     if (event.registration_deadline && new Date(event.registration_deadline) >= start) {
         throw badRequest('Registration deadline must be before event start time.');
@@ -60,4 +61,4 @@ function registrationStatus(event, now = new Date()) {
     return 'Closes soon';
 }
 
-module.exports = { assertValidEvent, assertQrWindow, assertCheckoutWindow, registrationStatus };
+module.exports = { CHECKIN_OPENS_BEFORE, assertValidEvent, assertQrWindow, assertCheckoutWindow, registrationStatus };

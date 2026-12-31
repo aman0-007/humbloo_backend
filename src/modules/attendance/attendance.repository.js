@@ -52,15 +52,19 @@ const promoteOldestWaitlisted = async (db, eventId, places) =>
         )
     ).rows.map((r) => r.volunteer_id);
 
+const setManualHours = (db, enabled) => db.query(`SELECT set_config('sevalog.manual_hours', $1, true)`, [enabled ? 'on' : 'off']);
+
 const roster = async (db, eventId) =>
     (
         await db.query(
             `SELECT a.attendance_id, a.status AS attendance_status, a.check_in_time, a.check_out_time, a.hours_logged, a.admin_remarks,
                     a.created_at AS registered_at, u.user_id, u.first_name, u.last_name, u.email, u.phone_number
              FROM attendance a JOIN users u ON u.user_id = a.volunteer_id
-             WHERE a.event_id = $1 ORDER BY a.created_at`,
+             WHERE a.event_id = $1 ORDER BY a.created_at, a.attendance_id`,
             [eventId]
         )
     ).rows;
 
-module.exports = { lockForVolunteer, lockById, signUp, update, setStatusForEvent, checkOutRemaining, promoteOldestWaitlisted, roster };
+module.exports = {
+    lockForVolunteer, lockById, signUp, update, setManualHours, setStatusForEvent, checkOutRemaining, promoteOldestWaitlisted, roster,
+};

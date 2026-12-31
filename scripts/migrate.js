@@ -34,15 +34,17 @@ async function withMigrator(work) {
     const { Client } = require('pg');
     const { loadDatabaseConfig } = require('../src/config/databaseConfig');
     const client = new Client(loadDatabaseConfig());
+    client.on('error', (err) => console.error('[migrate] database client error:', err.message));
     await client.connect();
     try {
         await work(createMigrator(client));
     } finally {
-        await client.end();
+        await client.end().catch(() => {});
     }
 }
 
-async function main([command, argument]) {
+async function main([command, ...rest]) {
+    const argument = rest[0];
     switch (command) {
         case 'up':
             return withMigrator((m) => m.up(positiveInteger(argument, Infinity)));
@@ -62,7 +64,7 @@ async function main([command, argument]) {
                 await m.up();
             });
         case 'create':
-            return createFiles(argument);
+            return createFiles(rest.join(' '));
         default:
             console.log(HELP);
             if (command && command !== 'help') process.exitCode = 1;

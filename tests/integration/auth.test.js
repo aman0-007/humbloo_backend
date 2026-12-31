@@ -146,3 +146,20 @@ test('roles are enforced, and invalid tokens are rejected', async () => {
     const unsigned = `${Buffer.from('{"alg":"none"}').toString('base64url')}.${Buffer.from(JSON.stringify({ userId: admin.userId, role: 'admin' })).toString('base64url')}.`;
     assert.equal((await me(unsigned)).status, 401);
 });
+
+test('non-string login email, /api prefix edge cases, logout CSRF, and resend message', async () => {
+    assert.equal((await request('POST', '/api/auth/login', { body: { email: { toString: 1, valueOf: 2 }, password: 'x' } })).status, 400);
+    assert.equal((await request('POST', '/api/auth/forgot-password', { body: { email: { toString: 1, valueOf: 2 } } })).status, 400);
+    assert.equal((await request('GET', '/API/nope')).body.code, 'NOT_FOUND');
+    assert.match(String((await request('GET', '/apiary')).body), /<!DOCTYPE html>/i);
+
+    const user = await createVolunteer({ verified: true });
+    const resend = await request('POST', '/api/auth/resend-verification', { token: user.token });
+    assert.equal(resend.status, 200);
+    assert.match(resend.body.message, /already confirmed/i);
+
+    const signedIn = await login(user.email);
+    const cookie = signedIn.headers.get('set-cookie').split(';')[0];
+    assert.equal((await request('POST', '/api/auth/logout', { headers: { cookie, origin: 'https://evil.test' } })).body.code, 'ORIGIN_REJECTED');
+    assert.equal((await request('POST', '/api/auth/logout', { headers: { cookie, origin: 'http://frontend.test' } })).status, 200);
+});

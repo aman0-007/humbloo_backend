@@ -5,10 +5,14 @@ const isConfigured = Boolean(env.email.user && env.email.password);
 
 const transporter = isConfigured
     ? nodemailer.createTransport({
+          pool: true,
           host: env.email.host,
           port: env.email.port,
           secure: env.email.port === 465,
           auth: { user: env.email.user, pass: env.email.password },
+          connectionTimeout: 10_000,
+          greetingTimeout: 10_000,
+          socketTimeout: 15_000,
       })
     : null;
 

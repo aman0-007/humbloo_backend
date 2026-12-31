@@ -5,10 +5,10 @@ const STATUSES = ['registered', 'withdrawn', 'present', 'absent', 'waitlisted'];
 
 /** Only the fields that are sent are changed. A null time clears it. */
 const changes = {
-    status: z.enum(STATUSES, { error: `Invalid attendance status. Allowed values: ${STATUSES.join(', ')}` }).nullish(),
+    status: z.enum(STATUSES, { error: `Invalid attendance status. Allowed values: ${STATUSES.join(', ')}` }).optional(),
     check_in_time: s.dateTime('Check-in time'),
     check_out_time: s.dateTime('Check-out time'),
-    hours_logged: s.hours('Hours', 24).nullish(),
+    hours_logged: s.hours('Hours', 24).optional(),
     admin_remarks: s.clearableText('Remarks', 1000),
 };
 

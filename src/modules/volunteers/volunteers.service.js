@@ -4,6 +4,7 @@ const { splitCount } = require('../../common/http');
 const repository = require('./volunteers.repository');
 const { toColumns } = require('./volunteers.schema');
 const { assertContactIsFree, sendVerification } = require('../auth/auth.service');
+const timeline = require('../events/timeline.repository');
 const { promoteWaitlist } = require('../attendance/waitlist');
 
 /** Only for full admins. Coordinators get an explicit null and `is_restricted`. */
@@ -12,7 +13,15 @@ const PRIVATE_FIELDS = [
     'emergency_contact_name', 'emergency_contact_relation', 'emergency_contact_number',
 ];
 
-const NEW_VOLUNTEER_IMPACT = { total_activities_attended: 0, total_hours_logged: '0.00', current_rank: null, earned_badges: [] };
+const NEW_VOLUNTEER_IMPACT = {
+    total_activities_attended: 0,
+    total_hours_logged: '0.00',
+    current_rank: null,
+    current_rank_icon: null,
+    current_rank_color: null,
+    next_rank_hours: null,
+    earned_badges: [],
+};
 
 async function getProfile(userId) {
     const profile = await repository.findProfile(pool, userId);
@@ -41,11 +50,16 @@ async function getDashboard(userId) {
     return { impact: impact || NEW_VOLUNTEER_IMPACT, upcomingEvents, recentHistory };
 }
 
-const list = async (filters) => splitCount(await repository.list(pool, filters));
+async function list(filters) {
+    const raw = await repository.list(pool, filters);
+    const fallbackTotal = !raw.length && filters.offset > 0 ? await repository.count(pool, filters) : 0;
+    return splitCount(raw, fallbackTotal);
+}
 
 async function getDetails(userId, viewer) {
-    const [profile, history] = await Promise.all([repository.findDetails(pool, userId), repository.attendanceHistory(pool, userId)]);
+    const profile = await repository.findDetails(pool, userId);
     if (!profile) throw notFound('Volunteer not found.');
+    const history = await repository.attendanceHistory(pool, userId);
     const hidden = viewer.isFullAdmin ? [] : PRIVATE_FIELDS;
     return { ...profile, ...Object.fromEntries(hidden.map((f) => [f, null])), is_restricted: hidden.length > 0, attendance_history: history };
 }
@@ -53,18 +67,28 @@ async function getDetails(userId, viewer) {
 /** Admin correction of name and contact details. */
 async function adminUpdate(userId, { email, phoneNumber, ...profile }) {
     await assertContactIsFree({ email, phone: phoneNumber, exceptUserId: userId });
-    const updated = await repository.update(pool, userId, { ...toColumns(profile), email, phone_number: phoneNumber });
+    let updated;
+    try {
+        updated = await repository.update(pool, userId, { ...toColumns(profile), email, phone_number: phoneNumber });
+    } catch (err) {
+        if (err?.code === '23505') await assertContactIsFree({ email, phone: phoneNumber, exceptUserId: userId });
+        throw err;
+    }
     if (!updated) throw notFound('Volunteer not found.');
-    if (email && !updated.email_verified_at) sendVerification(updated);
+    if (email && updated.is_active && !updated.email_verified_at) sendVerification(updated);
     return updated;
 }
 
 const deactivate = (userId, adminId) =>
     withTransaction(async (client) => {
         if (!(await repository.deactivate(client, userId, adminId))) throw notFound('Volunteer not found or already deactivated.');
-        await repository.lockUpcomingEvents(client, userId);
+        const lockedEvents = await repository.lockUpcomingEvents(client, userId);
+        const byId = new Map(lockedEvents.map((e) => [e.event_id, e]));
         const eventIds = await repository.withdrawFromUpcoming(client, userId);
-        for (const eventId of eventIds) await promoteWaitlist(client, eventId);
+        for (const eventId of eventIds) {
+            await timeline.log(client, eventId, userId, timeline.ACTIONS.withdrew);
+            await promoteWaitlist(client, eventId, byId.get(eventId));
+        }
     });
 
 async function reactivate(userId) {

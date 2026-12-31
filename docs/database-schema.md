@@ -1,10 +1,8 @@
 # Chembur Samithi Seva - Database Schema Documentation
 
-This document outlines the PostgreSQL database architecture for the Chembur Samithi Seva Management System. The database is highly automated using PL/pgSQL triggers to handle hours logging, certificate generation, and volunteer gamification seamlessly.
+This document outlines the PostgreSQL database architecture for the Chembur Samithi Seva Management System (through migration `0009`). PL/pgSQL triggers automate hours calculation, certificates, and volunteer badges.
 
 ## 1. Custom ENUM Types
-
-To maintain data integrity, the system uses the following custom types:
 
 | ENUM Name | Values |
 | :--- | :--- |
@@ -23,116 +21,115 @@ To maintain data integrity, the system uses the following custom types:
 
 ### `users`
 Stores all admins and volunteers.
-*   **Primary Key:** `user_id` (UUID)
-*   **Key Fields:** `role`, `first_name`, `last_name`, `email`, `password_hash`, `phone_number`
-*   **Demographics:** `date_of_birth`, `gender`, `blood_group`, `residential_address`
-*   **Details:** `education_level`, `college_name`, `profession` (with constraints to ensure at least one is filled).
-*   **Arrays:** `skills`, `languages_spoken`, `interested_activities`
+* **Primary Key:** `user_id` (UUID)
+* **Account Fields:** `role`, `admin_level` (`'full'` | `'coordinator'`, `chk_admin_level`, added in `0008`), `token_version` (`0003`), `email_verified_at` (`0008`), `first_name`, `last_name`, `email` (unique, plus case-insensitive unique index `idx_users_email_lower_unique` in `0009`), `password_hash`, `phone_number` (unique)
+* **Demographics & Contact:** `date_of_birth`, `gender`, `blood_group`, `residential_address`, `city` (default `'Mumbai'`), `state` (default `'Maharashtra'`), `pincode`, `emergency_contact_name`, `emergency_contact_relation`, `emergency_contact_number`, `medical_conditions`
+* **Details:** `education_level`, `college_name`, `profession` (`chk_college_or_profession` requires at least one)
+* **Arrays:** `skills`, `languages_spoken`, `interested_activities`
+* **Lifecycle:** `is_active`, `created_at`, `updated_at`, `deleted_at`, `deleted_by` (`-> users`)
 
 ### `events`
 Stores physical and virtual events/activities.
-*   **Primary Key:** `event_id` (UUID)
-*   **Foreign Keys:** `created_by` -> `users(user_id)`
-*   **Key Fields:** `title`, `category` (**event_category**), `status`, `event_date`, `start_time`, `end_time`
-*   **Logistics:** `location_name`, `google_maps_link`, `volunteers_needed`, `max_volunteers`
+* **Primary Key:** `event_id` (UUID)
+* **Foreign Keys:** `created_by` (`-> users`, `ON DELETE SET NULL`), `deleted_by` (`-> users`)
+* **Key Fields:** `title`, `description`, `category`, `status`, `event_date`, `start_time`, `end_time`, `registration_deadline`, `registration_open` (legacy flag; API computes availability dynamically), `completed_at` (`0003`, preserved across archiving)
+* **Logistics:** `location_name`, `location_address` (`NOT NULL`), `google_maps_link`, `contact_person_name`, `contact_person_phone`, `volunteers_needed` (`> 0`), `min_volunteers` (default `1`), `max_volunteers`
+* **Constraints:** `chk_volunteer_limits`, `chk_time_order`, `chk_registration_deadline` (compared in `Asia/Kolkata` since `0004`)
+* **Lifecycle:** `is_deleted`, `deleted_at`, `deleted_by`, `created_at`, `updated_at`
 
 ### `attendance`
-Links volunteers to events they registered for.
-*   **Primary Key:** `attendance_id` (UUID)
-*   **Foreign Keys:** `event_id`, `volunteer_id`, `marked_by`
-*   **Key Fields:** `status` (attendance_status), `check_in_time`, `check_out_time`, `hours_logged`
+Links volunteers to events.
+* **Primary Key:** `attendance_id` (UUID)
+* **Foreign Keys:** `event_id` (`ON DELETE CASCADE`), `volunteer_id` (`-> users`, `ON DELETE CASCADE`), `marked_by` (`-> users`, `ON DELETE SET NULL`)
+* **Key Fields:** `status`, `check_in_time`, `check_out_time`, `hours_logged` (`NUMERIC(5,2)`), `feedback` (unused), `admin_remarks`, `created_at`
+* **Constraints:** `unique_volunteer_per_event`, `chk_checkout_after_checkin`
 
 ### `event_timeline`
-A global audit log for system actions.
-*   **Primary Key:** `log_id` (UUID)
-*   **Key Fields:** `event_id` (Nullable for global logs), `user_id`, `action`, `timestamp`
+Audit log for event actions and badge awards.
+* **Primary Key:** `log_id` (UUID)
+* **Fields:** `event_id` (nullable for badges earned on standalone tasks), `user_id` (`ON DELETE SET NULL`), `action`, `timestamp`
+
+### `gallery_posts` (`0006`)
+Public gallery entries. Images (JPEG/PNG/WebP, up to 2 MB enforced by app validation) are stored as `BYTEA`.
+* **Primary Key:** `post_id` (UUID)
+* **Fields:** `title` (`VARCHAR(150)`), `category` (`VARCHAR(60)`), `description`, `people_reached` (`>= 0`), `image_type` (CHECK `image/jpeg|image/png|image/webp`), `image_data` (`BYTEA`), `created_by` (`-> users`, `ON DELETE SET NULL`), `created_at`
+
+### `schema_migrations`
+Created and managed by the migration runner (`src/config/migrations.js`), not by a migration file: `version` (PK), `name`, `checksum`, `applied_at`.
 
 ---
 
 ## 3. Task Management System
 
 ### `tasks`
-Tracks operational and remote work assigned to specific users.
-*   **Primary Key:** `task_id` (UUID)
-*   **Foreign Keys:** `event_id` (Optional), `created_by`, `assigned_to` -> `users(user_id)`
-*   **Key Fields:** `title`, `description`, `status` (task_status), `deadline`, `hours_awarded`
-*   **Communication:** `volunteer_remarks`, `admin_remarks`
+Tracks operational and remote work assigned to a user (volunteer or admin).
+* **Primary Key:** `task_id` (UUID)
+* **Foreign Keys:** `event_id` (optional, `ON DELETE CASCADE`), `created_by` (`ON DELETE SET NULL`), `assigned_to` (`NOT NULL`, `ON DELETE CASCADE`), `deleted_by` (`-> users`)
+* **Key Fields:** `title`, `description`, `deadline`, `status`, `is_public` (default `TRUE`), `volunteer_remarks`, `admin_remarks`, `hours_awarded` (`NUMERIC(5,2)`)
+* **Lifecycle:** `is_deleted`, `deleted_at`, `deleted_by`, `created_at`, `updated_at`
 
 ### `task_timeline`
-Audit log specifically for task updates (progress changes, verifications).
+Audit log for task updates: `log_id` (UUID PK), `task_id` (`ON DELETE CASCADE`), `user_id` (`ON DELETE SET NULL`), `action`, `timestamp`.
 
 ---
 
 ## 4. Gamification & Certificates
 
-### `ranks`
-Defines seniority levels based on total hours.
-*   **Fields:** `rank_id`, `name` (e.g., Bronze Leader), `min_hours`, `icon_name`, `color_hex`
-
-### `badges`
-Defines activity-specific achievements (The Rules Engine).
-*   **Fields:** `badge_id`, `name` (e.g., Eco Warrior), `target_category` (**event_category**), `criteria_metric` (hours or events_count), `criteria_value`
-
-### `user_badges`
-Junction table tracking which volunteer earned which badge.
-*   **Primary Key:** Composite `(user_id, badge_id)`
-*   **Fields:** `awarded_at`
+### `certificate_templates`
+Stores HTML description templates with `{{title}}` / `{{hours}}` placeholders: `template_id` (UUID PK), `cert_type`, `event_category` (nullable for `task`/`master`), `template_text`. Unique per `(cert_type, COALESCE(event_category::text, ''))` (`0009`).
 
 ### `certificates`
-Stores verified, downloadable credentials for volunteers (event completion, task completion, and 60-hour master certificate).
-*   **Primary Key:** `certificate_id` (UUID)
-*   **Foreign Keys:** `user_id`, `event_id` (Optional), `task_id` (Optional -> `tasks(task_id)`)
-*   **Key Fields:** `type` (certificate_type: `event`, `master`, `task`), `hours_credited`, `issued_at`
+Verifiable credentials for event completion, task completion, and the 60-hour master milestone.
+* **Primary Key:** `certificate_id` (UUID)
+* **Foreign Keys:** `user_id` (`ON DELETE CASCADE`), `event_id` (optional, `ON DELETE CASCADE`), `task_id` (optional, `ON DELETE CASCADE`)
+* **Key Fields:** `type`, `hours_credited` (`NUMERIC(7,2)` since `0005`), `description` (HTML-escaped since `0005`, repaired in `0009`), `issued_at`, `revoked_at` (`0005`)
+* **Constraints / Unique Indexes:** `unique_event_certificate`, `unique_task_certificate`, `idx_certificates_master_unique` (`0009`)
+
+### `ranks`
+Seniority tiers based on total hours: `rank_id`, `name` (unique), `min_hours` (unique via `idx_ranks_min_hours_unique` in `0009`), `icon_name`, `color_hex`, `created_at`.  
+Seeded ranks: `Neev Initiate` (0), `Spark of Change` (15), `Guiding Light` (30), `Values Catalyst` (45), `Neev Ambassador` (60), `Neev Luminary` (80), `Neev Visionary` (100).
+
+### `badges`
+Achievement rules: `badge_id`, `name` (unique), `description`, `icon_name`, `target_category` (nullable), `criteria_metric` (`hours` | `events_count`), `criteria_value`, `is_active`, `created_at`.  
+Seeded badges include `The First Brick`, `Halfway There!`, `The Finisher`, `SME Buddy`, `Digital Builder`, `Code Ninja`, `Century Club`, etc.
+
+### `user_badges`
+Composite PK `(user_id, badge_id)` with `awarded_at`.
 
 ---
 
-## 5. Automated Triggers (PL/pgSQL)
+## 5. Views
 
-The database handles complex logic automatically via triggers:
-
-1.  **`trigger_calculate_hours`**: Fires on `attendance` updates. Automatically calculates `hours_logged` by doing math on `check_in_time` and `check_out_time`.
-2.  **`trigger_auto_certificates`**: Fires when an `event` is updated to `completed`. Instantly generates unique UUID `certificates` for every volunteer marked `present`.
-3.  **`trigger_evaluate_badges` / `trigger_evaluate_task_badges`**: Fires when attendance is marked `present` OR a task is marked `completed`. It calculates combined hours/events, awards new `user_badges` if thresholds are met, and posts an announcement to the `event_timeline`.
-4.  **`set_timestamp_*`**: Automatically updates `updated_at` rows across Users, Events, and Tasks tables on modification.
+1. **`active_events_view`** (`0001`): unused legacy view of non-draft/non-cancelled/non-archived events.
+2. **`volunteer_totals`** (`0009`): excludes soft-deleted events from attendance totals and filters `u.role = 'volunteer'`. Computes `total_activities_attended`, `total_hours_logged`, `current_rank`, `current_rank_icon`, `current_rank_color`, and `next_rank_hours` using a single `LATERAL` join against `ranks` (no badge JSON aggregation). Used by leaderboards, volunteer lists/details, rank distribution, and top volunteers.
+3. **`volunteer_dashboard_stats`** (`0001`, updated in `0005`/`0009`): builds on `volunteer_totals` and adds aggregated `earned_badges` JSON for the volunteer dashboard.
 
 ---
 
-## 6. Views (API Optimization)
+## 6. Functions & Triggers
 
-1.  **`active_events_view`**
-    *   Returns all events NOT in draft/cancelled/archived state.
-    *   *Virtual Column:* `current_registered_count` (Calculates live capacity).
-2.  **`volunteer_dashboard_stats`**
-    *   The ultimate unified dashboard view.
-    *   Aggregates total events and tasks completed.
-    *   Mathematically adds `attendance.hours_logged` + `tasks.hours_awarded`.
-    *   Calculates real-time `current_rank`, `current_rank_icon`, and `next_rank_hours`.
-    *   Packages earned badges into a clean JSON array (`earned_badges`) for instant API delivery.
+Helper functions: `html_escape(TEXT)`, `certificate_text(...)`, `sync_event_certificates(event_id, user_id)`, `sync_master_certificate(user_id)` (advisory lock per user, excludes soft-deleted events, preserves `issued_at` unless re-issuing after revocation).
 
----
-*Generated for the SevaLog System Architecture.*
-
----
-
-## Added by migrations 0003 to 0007
-
-*   **`users.token_version`**: raised when a password changes or an account is deactivated. Login tokens with an older number are rejected.
-*   **`users.email_verified_at`**: when the owner confirmed the address. Without it a volunteer cannot sign up for events. An admin's change of the address clears it.
-*   **`users.admin_level`**: `full` or `coordinator`. Only meaningful for admins. Coordinators see no health or personal details and cannot change accounts.
-*   **`events.completed_at`**: set by a trigger on completion and kept when the event is archived. Statistics and certificates use it.
-*   **`certificates.revoked_at`**: set when the reason for a certificate disappears. Revoked certificates are kept so that the verification page can report them.
-*   **`gallery_posts`**: photos and texts of the public gallery. The image is stored in the table (up to 2 MB).
-*   **`schema_migrations`**: which migrations are applied.
-
-### Triggers that keep results correct
-
-| Change | Trigger | Effect |
+| Event / Change | Trigger | Effect |
 | :--- | :--- | :--- |
-| Check-in or check-out time | `trigger_calculate_hours` | Calculates `hours_logged`, rounded to half hours |
-| Event becomes `completed` | `trigger_event_completed_at`, `trigger_event_certificates` | Sets `completed_at`, issues certificates to everybody present with hours |
-| Attendance corrected after completion | `trigger_attendance_certificates` | Issues, updates or revokes that volunteer's certificate |
-| Task completed, corrected or deleted | `trigger_task_certificates` | Issues, updates or revokes the task certificate |
-| Attendance or task hours | `trigger_attendance_master`, `trigger_task_master` | Issues the master certificate from 60 hours, revokes it below |
-| Attendance or task hours | `trigger_evaluate_badges`, `trigger_evaluate_task_badges` | Awards badges (never taken away) |
+| `users` / `events` / `tasks` update | `set_timestamp_users`, `set_timestamp_events`, `set_timestamp_tasks` | Updates `updated_at` |
+| `attendance` insert or time update | `trigger_calculate_hours` (`BEFORE`) | Calculates `hours_logged` rounded to 0.5h (skipped when `sevalog.manual_hours = 'on'`) |
+| `events` status insert/update | `trigger_event_completed_at` (`BEFORE`) | Sets `completed_at` once when transitioning to `completed` |
+| `events` status becomes `completed` | `trigger_event_certificates` | Issues/updates/revokes event certificates for present volunteers with `hours_logged > 0` |
+| `attendance` insert/update | `trigger_attendance_certificates` | Keeps event certificate in sync after `completed_at` is set |
+| `tasks` insert/update | `trigger_task_certificates` | Issues, updates, or revokes task certificate (`status = 'completed'`, not deleted, `hours_awarded > 0`) |
+| `attendance` insert/update/delete | `trigger_attendance_master` | Syncs 60-hour master certificate |
+| `tasks` insert/update/delete or `assigned_to` change | `trigger_task_master` | Syncs 60-hour master certificate for old/new assignee |
+| `events.is_deleted` toggled | `trigger_event_deleted_master` | Recalculates master certificates for present volunteers |
+| `attendance` or `tasks` insert/update | `trigger_evaluate_badges`, `trigger_evaluate_task_badges` | Evaluates all unearned active badges in one grouped query and logs awards (never revoked) |
 
-These replace the certificate triggers described above.
+---
+
+## 7. Key Indexes
+
+- **Users:** `idx_users_email_lower_unique`, `idx_users_role_active_created`, `idx_users_city_norm`, `idx_users_college_norm`
+- **Events:** `idx_events_date`, `idx_events_date_start` (partial `is_deleted = FALSE`), `idx_events_status`
+- **Attendance:** `idx_attendance_event`, `idx_attendance_volunteer`, `idx_attendance_status`, `idx_attendance_event_status`, `idx_attendance_volunteer_status`, `idx_attendance_event_waitlist` (partial `status = 'waitlisted'`)
+- **Tasks:** `idx_tasks_event`, `idx_tasks_assignee`, `idx_tasks_status`, `idx_tasks_created`, `idx_tasks_assignee_status`, `idx_tasks_public`
+- **Certificates / Ranks / Templates:** `idx_certificates_user`, `idx_certificates_event`, `idx_certificates_task`, `idx_certificates_active_type`, `idx_certificates_master_unique`, `idx_certificate_templates_category_unique`, `idx_certificate_templates_default_unique`, `idx_ranks_min_hours_unique`
+- **Timelines / Gallery:** `idx_event_timeline_event`, `idx_event_timeline_recent`, `idx_event_timeline_hourly`, `idx_event_timeline_feed`, `idx_task_timeline_task`, `idx_gallery_posts_created_id`

@@ -22,6 +22,12 @@ async function assertAssignable(client, userId) {
     if (!(await repository.isActiveUser(client, userId))) throw badRequest('The selected assignee does not exist or is deactivated.');
 }
 
+async function assertActiveEvent(client, eventId) {
+    if (eventId && !(await repository.isActiveEvent(client, eventId))) {
+        throw badRequest('The selected event does not exist or was deleted.');
+    }
+}
+
 function assertFutureDeadline(deadline) {
     if (deadline && deadline < new Date()) throw badRequest('Deadline cannot be in the past.');
 }
@@ -30,6 +36,7 @@ const create = (input, adminId) => {
     assertFutureDeadline(input.deadline);
     return withTransaction(async (client) => {
         await assertAssignable(client, input.assigned_to);
+        await assertActiveEvent(client, input.event_id);
         const task = await repository.insert(client, { ...input, created_by: adminId });
         await repository.log(client, task.task_id, adminId, 'Task created and assigned');
         return task;
@@ -47,8 +54,13 @@ const update = (taskId, changes, adminId) =>
             if (task.status !== 'assigned') throw badRequest('Cannot reassign a task once work has started.');
             await assertAssignable(client, changes.assigned_to);
         }
+        if (changes.event_id !== undefined && changes.event_id !== task.event_id) {
+            await assertActiveEvent(client, changes.event_id);
+        }
 
-        const updated = await repository.update(client, taskId, { ...changes, hours_awarded: changes.hours_awarded ?? undefined });
+        const fields = Object.fromEntries(Object.entries(changes).filter(([, v]) => v !== undefined));
+        if (!Object.keys(fields).length) throw badRequest('No valid fields provided for update.');
+        const updated = await repository.update(client, taskId, fields);
         await repository.log(client, taskId, adminId, 'Task details updated');
         return updated;
     });
@@ -62,7 +74,7 @@ const changeStatus = (taskId, { status, admin_remarks, hours_awarded }, adminId)
 
         const completing = status === 'completed';
         const updated = await repository.update(client, taskId, {
-            status, admin_remarks, hours_awarded: completing ? hours_awarded ?? undefined : undefined,
+            status, admin_remarks, hours_awarded: completing ? hours_awarded : undefined,
         });
         await repository.log(
             client, taskId, adminId,
@@ -73,8 +85,12 @@ const changeStatus = (taskId, { status, admin_remarks, hours_awarded }, adminId)
 
 const remove = (taskId, adminId) =>
     withTransaction(async (client) => {
-        assertCanManage(await lockTask(client, taskId), adminId);
-        await repository.update(client, taskId, { is_deleted: true, deleted_at: new Date(), deleted_by: adminId, status: 'cancelled' });
+        const task = await lockTask(client, taskId);
+        assertCanManage(task, adminId);
+        await repository.update(client, taskId, {
+            is_deleted: true, deleted_at: new Date(), deleted_by: adminId,
+            status: CLOSED.includes(task.status) ? undefined : 'cancelled',
+        });
         await repository.log(client, taskId, adminId, 'Task deleted');
     });
 
@@ -89,7 +105,12 @@ const updateProgress = (taskId, { status, volunteer_remarks }, userId) =>
         return updated;
     });
 
-const list = async (filters) => splitCount(await repository.list(pool, filters));
+async function list(filters) {
+    const raw = await repository.list(pool, filters);
+    const fallbackTotal = !raw.length && filters.offset > 0 ? await repository.count(pool, filters) : 0;
+    return splitCount(raw, fallbackTotal);
+}
+
 const listAssignableAdmins = () => repository.listActiveAdmins(pool);
 
 async function getForAdmin(taskId, adminId) {
@@ -102,8 +123,12 @@ async function getForAdmin(taskId, adminId) {
 const hidePrivateRemarks = (task, userId) =>
     task.assigned_to === userId ? task : { ...task, volunteer_remarks: null, admin_remarks: null };
 
-const listForVolunteer = async (userId, page) =>
-    (await repository.listVisibleTo(pool, userId, page)).map((task) => hidePrivateRemarks(task, userId));
+async function listForVolunteer(userId, page) {
+    const raw = await repository.listVisibleTo(pool, userId, page);
+    const fallbackTotal = !raw.length && page.offset > 0 ? await repository.countVisibleTo(pool, userId) : 0;
+    const { rows, total } = splitCount(raw, fallbackTotal);
+    return { rows: rows.map((task) => hidePrivateRemarks(task, userId)), total };
+}
 
 async function getForVolunteer(taskId, userId) {
     const task = await repository.findById(pool, taskId);

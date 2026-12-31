@@ -7,7 +7,7 @@ const CERTIFICATE = `
     LEFT JOIN tasks t ON t.task_id = c.task_id`;
 
 const listForUser = async (db, userId) =>
-    (await db.query(`${CERTIFICATE} WHERE c.user_id = $1 AND c.revoked_at IS NULL ORDER BY c.issued_at DESC`, [userId])).rows;
+    (await db.query(`${CERTIFICATE} WHERE c.user_id = $1 AND c.revoked_at IS NULL ORDER BY c.issued_at DESC, c.certificate_id DESC LIMIT 200`, [userId])).rows;
 
 const findForUser = async (db, id, userId) =>
     (await db.query(`${CERTIFICATE} WHERE c.certificate_id = $1 AND c.user_id = $2 AND c.revoked_at IS NULL`, [id, userId])).rows[0];

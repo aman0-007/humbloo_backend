@@ -42,15 +42,15 @@ src/middlewares/         authentication, validation, rate limits, error handling
 src/routes/              one file per audience: public, auth, volunteer, admin
 src/modules/<name>/      one folder per topic
 migrations/              numbered up and down SQL files
-docs/openapi/            API documentation, checked against the code by a test
+docs/openapi/            API documentation (route and input field names checked by a test)
 tests/unit, tests/integration
 ```
 
 Every request takes the same path:
 
 ```
-route -> authenticate -> validate (*.schema.js) -> controller -> service -> repository -> PostgreSQL
-                                                   HTTP only    rules      SQL only
+route -> [rate limit] -> [authenticate / role / verified email] -> validate (*.schema.js) -> controller -> service -> repository -> PostgreSQL
+                                                                                             HTTP only    rules      SQL only
 ```
 
 - **schema**: what the input may look like (zod). Handlers only see `req.valid`.
@@ -65,7 +65,7 @@ Very simple modules (community, gallery) skip the service. Hours, badges and cer
 
 1. Add the schema, repository, service and controller functions in the module.
 2. Add the route in `src/routes/`.
-3. Describe it in `docs/openapi/`. The unit tests fail until documentation and code match.
+3. Describe it in `docs/openapi/`. The unit tests verify that routes and input field names match.
 4. Add a test, then run `make docs lint test`.
 
 ## Database migrations

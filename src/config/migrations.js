@@ -58,10 +58,16 @@ function createMigrator(client, { migrations = loadMigrations(), log = console.l
     /** Two deployments at the same time: the second one waits and then finds nothing to do. */
     async function locked(work) {
         await client.query('SELECT pg_advisory_lock($1)', [LOCK_ID]);
+        let failed = false;
         try {
             return await work();
+        } catch (error) {
+            failed = true;
+            throw error;
         } finally {
-            await client.query('SELECT pg_advisory_unlock($1)', [LOCK_ID]);
+            await client.query('SELECT pg_advisory_unlock($1)', [LOCK_ID]).catch((unlockError) => {
+                if (!failed) throw unlockError;
+            });
         }
     }
 
@@ -71,11 +77,17 @@ function createMigrator(client, { migrations = loadMigrations(), log = console.l
             await work();
             await client.query('COMMIT');
         } catch (error) {
-            await client.query('ROLLBACK');
+            await client.query('ROLLBACK').catch(() => {});
             error.message = `${migration.id} (${direction}) failed and was rolled back: ${error.message}`;
             throw error;
         }
     }
+
+    const assertSteps = (steps) => {
+        if (steps !== Infinity && (!Number.isInteger(steps) || steps < 1)) {
+            throw new Error(`Expected a positive number of migrations, got "${steps}".`);
+        }
+    };
 
     async function assertAdopted(done) {
         if (!done.length && (await tableExists('users'))) {
@@ -96,8 +108,9 @@ function createMigrator(client, { migrations = loadMigrations(), log = console.l
         }
     }
 
-    const up = (steps = Infinity) =>
-        locked(async () => {
+    const up = (steps = Infinity) => {
+        assertSteps(steps);
+        return locked(async () => {
             const done = await applied();
             await assertAdopted(done);
             assertUnchanged(done);
@@ -113,9 +126,11 @@ function createMigrator(client, { migrations = loadMigrations(), log = console.l
             if (!pending.length) log('Nothing to apply, the database is up to date.');
             return pending.map((m) => m.id);
         });
+    };
 
-    const down = (steps = 1) =>
-        locked(async () => {
+    const down = (steps = 1) => {
+        assertSteps(steps);
+        return locked(async () => {
             const done = (await applied()).reverse().slice(0, steps);
             for (const row of done) {
                 const m = migrations.find((x) => x.version === row.version);
@@ -129,6 +144,7 @@ function createMigrator(client, { migrations = loadMigrations(), log = console.l
             if (!done.length) log('Nothing to revert.');
             return done.map((row) => row.name);
         });
+    };
 
     /** Record migrations as applied without running them, for a database that already has them. */
     const baseline = (version) =>

@@ -1,4 +1,4 @@
-const { likePattern, Params, setClause, EVENT_END } = require('../../common/sql');
+const { likePattern, Params, setClause, EVENT_START, EVENT_END } = require('../../common/sql');
 
 const SORT_COLUMNS = {
     created: (dir) => `u.created_at ${dir}`,
@@ -31,36 +31,46 @@ async function update(db, userId, columns) {
     const params = new Params();
     let set = setClause(columns, params);
     // A new address has to be confirmed again
-    if (columns.email) set += `, email_verified_at = CASE WHEN email = ${params.add(columns.email)} THEN email_verified_at END`;
+    if (columns.email) set += `, email_verified_at = CASE WHEN LOWER(email) = LOWER(${params.add(columns.email)}) THEN email_verified_at END`;
     const { rows } = await db.query(
         `UPDATE users SET ${set} WHERE user_id = ${params.add(userId)} AND role = 'volunteer'
-         RETURNING user_id, first_name, last_name, email, phone_number, email_verified_at`,
+         RETURNING user_id, first_name, last_name, email, phone_number, email_verified_at, is_active`,
         params.values
     );
     return rows[0];
 }
 
-async function list(db, { search, status, sortBy, sortOrder, limit, offset }) {
-    const params = new Params();
+function buildListWhere({ search, status }, params) {
     const where = [`u.role = 'volunteer'`];
     if (search) {
         const term = params.add(likePattern(search));
         where.push(`(CONCAT_WS(' ', u.first_name, u.last_name) ILIKE ${term} OR u.email ILIKE ${term} OR u.phone_number ILIKE ${term})`);
     }
     if (status) where.push(`u.is_active = ${status === 'active' ? 'TRUE' : 'FALSE'}`);
+    return where.join(' AND ');
+}
 
+async function list(db, filters) {
+    const params = new Params();
+    const whereSql = buildListWhere(filters, params);
     const { rows } = await db.query(
         `SELECT u.user_id, u.role, u.first_name, u.last_name, u.email, u.phone_number, u.city, u.created_at, u.is_active,
                 COALESCE(s.total_hours_logged, 0) AS total_hours_served,
                 COUNT(*) OVER()::integer AS full_count
          FROM users u
-         LEFT JOIN volunteer_dashboard_stats s ON s.user_id = u.user_id
-         WHERE ${where.join(' AND ')}
-         ORDER BY ${SORT_COLUMNS[sortBy](sortOrder)}, u.user_id
-         LIMIT ${params.add(limit)} OFFSET ${params.add(offset)}`,
+         LEFT JOIN volunteer_totals s ON s.user_id = u.user_id
+         WHERE ${whereSql}
+         ORDER BY ${SORT_COLUMNS[filters.sortBy](filters.sortOrder)}, u.user_id
+         LIMIT ${params.add(filters.limit)} OFFSET ${params.add(filters.offset)}`,
         params.values
     );
     return rows;
+}
+
+async function count(db, filters) {
+    const params = new Params();
+    const whereSql = buildListWhere(filters, params);
+    return (await db.query(`SELECT COUNT(*)::integer AS total FROM users u WHERE ${whereSql}`, params.values)).rows[0].total;
 }
 
 const findDetails = async (db, userId) =>
@@ -70,7 +80,7 @@ const findDetails = async (db, userId) =>
                     COALESCE(s.total_hours_logged, 0) AS total_hours_served,
                     COALESCE(s.total_activities_attended, 0) AS total_activities_count
              FROM users u
-             LEFT JOIN volunteer_dashboard_stats s ON s.user_id = u.user_id
+             LEFT JOIN volunteer_totals s ON s.user_id = u.user_id
              WHERE u.user_id = $1 AND u.role = 'volunteer'`,
             [userId]
         )
@@ -80,10 +90,11 @@ const attendanceHistory = async (db, userId) =>
     (
         await db.query(
             `SELECT a.attendance_id, a.status, a.hours_logged, a.check_in_time, a.check_out_time, a.admin_remarks,
-                    e.event_id, e.title, e.event_date
+                    e.event_id, e.title, e.event_date, e.status AS event_status, e.is_deleted AS event_is_deleted
              FROM attendance a JOIN events e ON e.event_id = a.event_id
              WHERE a.volunteer_id = $1
-             ORDER BY e.event_date DESC, a.created_at DESC`,
+             ORDER BY e.event_date DESC, a.created_at DESC, a.attendance_id DESC
+             LIMIT 500`,
             [userId]
         )
     ).rows;
@@ -111,24 +122,31 @@ const reactivate = async (db, userId) =>
 
 /** Locks the open events this volunteer signed up for. Events are always locked before attendance rows. */
 const lockUpcomingEvents = async (db, userId) =>
-    db.query(
-        `SELECT e.event_id FROM events e
-         WHERE e.status IN ('draft', 'published')
-           AND EXISTS (SELECT 1 FROM attendance a WHERE a.event_id = e.event_id AND a.volunteer_id = $1 AND a.status IN ('registered', 'waitlisted'))
-         ORDER BY e.event_id FOR UPDATE`,
-        [userId]
-    );
+    (
+        await db.query(
+            `SELECT e.event_id, e.status, ${EVENT_START} AS starts_at, CURRENT_TIMESTAMP AS db_now
+             FROM events e
+             WHERE e.is_deleted = FALSE AND e.status IN ('draft', 'published')
+               AND EXISTS (SELECT 1 FROM attendance a WHERE a.event_id = e.event_id AND a.volunteer_id = $1 AND a.status IN ('registered', 'waitlisted'))
+             ORDER BY e.event_id FOR UPDATE`,
+            [userId]
+        )
+    ).rows;
 
-/** Withdraws the volunteer from events that are not over yet; returns the event IDs. */
+/** Withdraws the volunteer from events that have not started yet; returns the event IDs. */
 const withdrawFromUpcoming = async (db, userId) =>
     (
         await db.query(
             `UPDATE attendance a
-             SET status = 'withdrawn', admin_remarks = 'System auto-withdraw: Account deactivated.'
+             SET status = 'withdrawn',
+                 admin_remarks = CASE
+                     WHEN a.admin_remarks IS NULL OR a.admin_remarks = '' THEN 'System auto-withdraw: Account deactivated.'
+                     ELSE a.admin_remarks || ' | System auto-withdraw: Account deactivated.'
+                 END
              FROM events e
              WHERE a.event_id = e.event_id AND a.volunteer_id = $1
                AND a.status IN ('registered', 'waitlisted')
-               AND e.status IN ('draft', 'published') AND CURRENT_TIMESTAMP < ${EVENT_END}
+               AND e.is_deleted = FALSE AND e.status IN ('draft', 'published') AND CURRENT_TIMESTAMP < ${EVENT_START}
              RETURNING a.event_id`,
             [userId]
         )
@@ -151,7 +169,7 @@ const upcomingCommitments = async (db, userId) =>
              FROM attendance a JOIN events e ON e.event_id = a.event_id
              WHERE a.volunteer_id = $1 AND a.status = 'registered' AND e.is_deleted = FALSE
                AND e.status = 'published' AND CURRENT_TIMESTAMP < ${EVENT_END}
-             ORDER BY e.event_date, e.start_time LIMIT 3`,
+             ORDER BY e.event_date, e.start_time, e.event_id LIMIT 3`,
             [userId]
         )
     ).rows;
@@ -161,14 +179,14 @@ const recentHistory = async (db, userId) =>
         await db.query(
             `SELECT e.event_id, e.title, e.category, e.event_date, a.hours_logged, a.check_in_time, a.check_out_time
              FROM attendance a JOIN events e ON e.event_id = a.event_id
-             WHERE a.volunteer_id = $1 AND a.status = 'present'
-             ORDER BY e.event_date DESC LIMIT 5`,
+             WHERE a.volunteer_id = $1 AND a.status = 'present' AND e.is_deleted = FALSE
+             ORDER BY e.event_date DESC, a.attendance_id DESC LIMIT 5`,
             [userId]
         )
     ).rows;
 
 module.exports = {
-    create, findProfile, update, list, findDetails, attendanceHistory, deactivate, reactivate,
+    create, findProfile, update, list, count, findDetails, attendanceHistory, deactivate, reactivate,
     lockUpcomingEvents, withdrawFromUpcoming,
     dashboardStats, upcomingCommitments, recentHistory,
 };

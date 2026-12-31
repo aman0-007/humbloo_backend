@@ -11,7 +11,7 @@ const feed = async (db, limit) =>
              JOIN users u ON u.user_id = t.user_id AND u.is_active = TRUE
              LEFT JOIN events e ON e.event_id = t.event_id
              WHERE (t.action = ANY($2::text[]) OR t.action LIKE 'Earned the %') AND COALESCE(e.is_deleted, FALSE) = FALSE
-             ORDER BY t.timestamp DESC LIMIT $1`,
+             ORDER BY t.timestamp DESC, t.log_id DESC LIMIT $1`,
             [limit, PUBLIC_ACTIONS]
         )
     ).rows;
@@ -28,7 +28,7 @@ const leaderboard = async (db, type, userId, limit) =>
         await db.query(
             `SELECT u.first_name, LEFT(u.last_name, 1) AS last_name_initial, ${GROUPS[type].tag} AS group_tag,
                     s.total_hours_logged AS total_hours, (u.user_id = me.user_id) AS is_me
-             FROM volunteer_dashboard_stats s
+             FROM volunteer_totals s
              JOIN users u ON u.user_id = s.user_id AND u.is_active = TRUE
              CROSS JOIN (SELECT user_id, city, college_name FROM users WHERE user_id = $1) me
              WHERE ${GROUPS[type].filter}

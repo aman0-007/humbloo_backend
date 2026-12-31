@@ -9,13 +9,21 @@ const authRepository = require('../modules/auth/auth.repository');
 function assertOwnPage(req) {
     if (['GET', 'HEAD'].includes(req.method)) return;
     const origin = req.headers.origin || '';
-    if (env.corsOrigins.includes(origin) || (URL.canParse(origin) && new URL(origin).host === req.headers.host)) return;
+    if (env.corsOrigins.includes(origin)) return;
+    if (URL.canParse(origin)) {
+        const parsed = new URL(origin);
+        if (parsed.protocol === `${req.protocol}:` && parsed.host === req.headers.host) return;
+    }
     throw forbidden('This request did not come from the SevaLog website.', 'ORIGIN_REJECTED');
 }
 
 function readToken(req) {
-    const [scheme, token] = (req.headers.authorization || '').split(' ');
-    if (scheme === 'Bearer' && token) return token;
+    const authHeader = (req.headers.authorization || '').trim();
+    if (/^Bearer\b/i.test(authHeader)) {
+        const match = /^Bearer\s+(\S+)$/i.exec(authHeader);
+        if (!match) throw unauthorized('Access denied. No valid token provided.', 'TOKEN_MISSING');
+        return match[1];
+    }
     const cookie = readSessionCookie(req);
     if (!cookie) throw unauthorized('Access denied. No valid token provided.', 'TOKEN_MISSING');
     assertOwnPage(req);
@@ -50,4 +58,4 @@ const requireFullAdmin = (req, _res, next) =>
 const requireVerifiedEmail = (req, _res, next) =>
     next(req.user?.emailVerified ? undefined : forbidden('Please confirm your email address first. You can request a new link on your dashboard.', 'EMAIL_NOT_VERIFIED'));
 
-module.exports = { authenticate, requireRole, requireFullAdmin, requireVerifiedEmail };
+module.exports = { authenticate, assertOwnPage, requireRole, requireFullAdmin, requireVerifiedEmail };

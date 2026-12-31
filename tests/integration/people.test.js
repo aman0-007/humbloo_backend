@@ -134,6 +134,27 @@ test('gallery: publish, show and delete', async () => {
     const [listed] = (await request('GET', '/api/public/gallery')).body.data;
     const image = await request('GET', `/api${listed.image_path}`);
     assert.equal(image.headers.get('content-type'), 'image/png');
+    const etag = image.headers.get('etag');
+    assert.ok(etag);
+    assert.equal((await request('GET', `/api${listed.image_path}`, { headers: { 'If-None-Match': etag } })).status, 304);
     assert.equal((await request('DELETE', `/api/admin/gallery/${listed.post_id}`, { token: admin.token })).status, 200);
     assert.equal((await request('GET', `/api${listed.image_path}`)).status, 404);
+
+    // Trailing slash upload larger than 100kb should still use the 3mb gallery parser
+    const bigPng = `data:image/png;base64,${Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(120_000)]).toString('base64')}`;
+    assert.equal((await request('POST', '/api/admin/gallery/', { token: admin.token, body: { title: 'Big', category: 'Drive', image: bigPng } })).status, 201);
+});
+
+test('regressions: task null hours_awarded, completed status preserved on delete, volunteer task pagination', async () => {
+    const [admin, user] = [await createAdmin(), await createVolunteer()];
+    const task = await createTask(admin, { assigned_to: user.userId, hours_awarded: 3 });
+    assert.equal((await request('PUT', `/api/admin/tasks/${task.task_id}`, { token: admin.token, body: { hours_awarded: null } })).status, 400);
+    const list = (await request('GET', '/api/volunteer/tasks', { token: user.token })).body;
+    assert.ok(list.pagination && list.pagination.totalRecords >= 1);
+    assert.ok(!('is_deleted' in list.data[0]));
+
+    await setStatus(admin, task.task_id, { status: 'completed' });
+    await request('DELETE', `/api/admin/tasks/${task.task_id}`, { token: admin.token });
+    const after = (await request('GET', `/api/admin/tasks?status=completed`, { token: admin.token })).body;
+    assert.ok(!after.data.some((t) => t.task_id === task.task_id));
 });

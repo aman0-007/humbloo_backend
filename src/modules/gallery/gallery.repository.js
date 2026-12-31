@@ -14,7 +14,9 @@ const insert = async (db, { title, category, description, people_reached, image 
         )
     ).rows[0];
 
+const count = async (db) => (await db.query('SELECT COUNT(*)::integer AS total FROM gallery_posts')).rows[0].total;
+
 const findImage = async (db, id) => (await db.query('SELECT image_type, image_data FROM gallery_posts WHERE post_id = $1', [id])).rows[0];
 const remove = async (db, id) => (await db.query('DELETE FROM gallery_posts WHERE post_id = $1', [id])).rowCount > 0;
 
-module.exports = { list, insert, findImage, remove };
+module.exports = { list, count, insert, findImage, remove };

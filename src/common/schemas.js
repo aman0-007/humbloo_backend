@@ -35,21 +35,32 @@ const email = z
     .max(255, 'Email must be at most 255 characters.')
     .pipe(z.email('Please enter a valid email address.'));
 
+const strictNumber = (schema) =>
+    z.preprocess((v) => {
+        if (typeof v === 'number') return v;
+        if (typeof v === 'string' && v.trim() !== '') return Number(v);
+        return v;
+    }, schema);
+
 const phone = z
     .string({ error: label('Phone number') })
     .trim()
-    .regex(/^\+?[0-9][0-9 -]{8,18}$/, 'Please enter a valid phone number.');
+    .regex(/^\+?[0-9][0-9 -]{7,18}[0-9]$/, 'Please enter a valid phone number.')
+    .refine((v) => {
+        const digits = v.replace(/\D/g, '').length;
+        return digits >= 10 && digits <= 15;
+    }, 'Please enter a valid phone number.');
 
 const newPassword = z
     .string({ error: label('Password') })
     .min(MIN_PASSWORD_LENGTH, `Password must be at least ${MIN_PASSWORD_LENGTH} characters long.`)
     // bcrypt silently ignores everything after 72 bytes
-    .refine((v) => Buffer.byteLength(v) <= 72, 'Password must be at most 72 characters long.');
+    .refine((v) => Buffer.byteLength(v) <= 72, 'Password must be at most 72 bytes long.');
 
 const date = (name) =>
     z
         .string({ error: label(name) })
-        .transform((v) => v.slice(0, 10))
+        .trim()
         .pipe(z.iso.date(`${name} must be a valid date (YYYY-MM-DD).`));
 
 const time = (name) =>
@@ -72,19 +83,21 @@ const dateTime = (name) =>
         });
 
 const hours = (name, max) =>
-    z.coerce.number({ error: `${name} must be a number.` }).min(0, `${name} cannot be negative.`).max(max, `${name} cannot exceed ${max}.`);
+    strictNumber(z.number({ error: `${name} must be a number.` }).min(0, `${name} cannot be negative.`).max(max, `${name} cannot exceed ${max}.`));
 
 const queryText = z.string().trim().max(200).optional().transform((v) => v || undefined);
+
+const MAX_OFFSET = 1_000_000;
 
 /** limit/offset are clamped instead of rejected, so old clients keep working. */
 const pageQuery = (defaultLimit = 50, maxLimit = 200) => ({
     limit: z.coerce.number().int().catch(defaultLimit).default(defaultLimit).transform((v) => (v < 1 ? defaultLimit : Math.min(v, maxLimit))),
-    offset: z.coerce.number().int().min(0).catch(0).default(0),
+    offset: z.coerce.number().int().min(0).catch(0).default(0).transform((v) => Math.min(v, MAX_OFFSET)),
 });
 
 const idParams = (name) => z.object({ id: uuid(name) });
 
 module.exports = {
     EVENT_CATEGORIES, MIN_PASSWORD_LENGTH,
-    uuid, requiredText, clearableText, email, phone, newPassword, date, time, dateTime, hours, queryText, pageQuery, idParams,
+    uuid, requiredText, clearableText, email, phone, newPassword, date, time, dateTime, strictNumber, hours, queryText, pageQuery, idParams,
 };

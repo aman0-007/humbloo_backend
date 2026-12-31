@@ -2,7 +2,8 @@ const { z } = require('zod');
 const s = require('../../common/schemas');
 
 const STATUSES = ['draft', 'published', 'completed', 'cancelled', 'archived', 'upcoming', 'ongoing'];
-const count = (name) => z.coerce.number({ error: `${name} must be a number.` }).int(`${name} must be a whole number.`).min(1, `${name} must be greater than zero.`).max(100000);
+const count = (name) =>
+    s.strictNumber(z.number({ error: `${name} must be a number.` }).int(`${name} must be a whole number.`).min(1, `${name} must be greater than zero.`).max(100000));
 const mapsLink = s
     .clearableText('Google Maps link', 255)
     .refine((v) => !v || /^https?:\/\//i.test(v), 'Google Maps link must start with http:// or https://');
@@ -10,7 +11,7 @@ const mapsLink = s
 const fields = {
     title: s.requiredText('Title', 200),
     description: s.clearableText('Description', 5000),
-    category: z.preprocess((v) => v || undefined, z.enum(s.EVENT_CATEGORIES, { error: `Invalid category. Must be one of: ${s.EVENT_CATEGORIES.join(', ')}` }).optional()),
+    category: z.preprocess((v) => (v === '' ? undefined : v), z.enum(s.EVENT_CATEGORIES, { error: `Invalid category. Must be one of: ${s.EVENT_CATEGORIES.join(', ')}` }).optional()),
     event_date: s.date('Event date'),
     start_time: s.time('Start time'),
     end_time: s.time('End time'),
@@ -18,10 +19,10 @@ const fields = {
     location_address: s.requiredText('Location address', 1000),
     google_maps_link: mapsLink,
     contact_person_name: s.clearableText('Contact person name', 100),
-    contact_person_phone: s.clearableText('Contact person phone', 20),
+    contact_person_phone: z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? null : v), s.phone.nullish()),
     volunteers_needed: count('Volunteers needed'),
-    min_volunteers: z.preprocess((v) => v || undefined, count('Minimum volunteers').optional()),
-    max_volunteers: z.preprocess((v) => (v === '' || v === 0 ? null : v), count('Maximum volunteers').nullish()),
+    min_volunteers: z.preprocess((v) => (v === '' || v === null ? undefined : v), count('Minimum volunteers').optional()),
+    max_volunteers: z.preprocess((v) => (v === '' ? null : v), count('Maximum volunteers').nullish()),
     registration_deadline: s.dateTime('Registration deadline'),
 };
 

@@ -9,8 +9,18 @@ const clearSessionCookie = (res) => res.clearCookie(NAME, options);
 
 function readSessionCookie(req) {
     for (const part of (req.headers.cookie || '').split(';')) {
-        const [name, value] = part.trim().split('=');
-        if (name === NAME) return value || null;
+        const trimmed = part.trim();
+        const eq = trimmed.indexOf('=');
+        if (eq === -1) continue;
+        const name = trimmed.slice(0, eq);
+        if (name !== NAME) continue;
+        const raw = trimmed.slice(eq + 1);
+        if (!raw) return null;
+        try {
+            return decodeURIComponent(raw);
+        } catch {
+            return raw;
+        }
     }
     return null;
 }

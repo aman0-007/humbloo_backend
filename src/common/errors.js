@@ -21,13 +21,21 @@ const CONSTRAINT_MESSAGES = {
     chk_registration_deadline: 'Registration deadline cannot be after the event ends.',
     chk_checkout_after_checkin: 'Check-out time must be after check-in time.',
     chk_college_or_profession: 'Either College Name or Profession must be provided.',
+    chk_admin_level: 'Invalid admin level.',
+    events_volunteers_needed_check: 'Volunteers needed must be greater than zero.',
+    gallery_posts_people_reached_check: 'People reached cannot be negative.',
+    gallery_posts_image_type_check: 'The image must be a JPEG, PNG or WebP file.',
     users_email_key: 'An account with this email already exists.',
+    idx_users_email_lower_unique: 'An account with this email already exists.',
     users_phone_number_key: 'An account with this phone number already exists.',
     unique_volunteer_per_event: 'You are already registered for this event.',
+    unique_event_certificate: 'A certificate already exists for this volunteer and event.',
+    unique_task_certificate: 'A certificate already exists for this volunteer and task.',
+    idx_certificates_master_unique: 'A master certificate already exists for this volunteer.',
 };
 
-// Connection failures, overload, and conflicts between simultaneous transactions.
-const UNAVAILABLE = /^(08|53|57P0|40)/;
+// Connection failures, overload, timeouts, and conflicts between simultaneous transactions.
+const UNAVAILABLE = /^(08|53|57P0|57014|40)/;
 const SOCKET_ERRORS = new Set(['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND', 'EHOSTUNREACH', 'EAI_AGAIN']);
 
 /** Translate PostgreSQL / network failures into an AppError, or return null. */

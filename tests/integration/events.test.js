@@ -208,3 +208,44 @@ test('public event data has no phone number', async () => {
     assert.equal((await request('GET', '/api/public/events/not-a-uuid')).status, 400);
     assert.equal((await request('GET', '/api/public/latest-event')).status, 200);
 });
+
+test('regressions: delete checks out present, absent cannot re-register, manual hours override avoids false badges, pagination keeps total', async () => {
+    const [admin, a, b, w] = [await createAdmin(), await createVolunteer(), await createVolunteer(), await createVolunteer()];
+    const id = await createEvent(admin, { max_volunteers: 1 });
+    await signUp(a, id);
+    await signUp(w, id);
+    await moveEvent(id, { date: inDays(0), start: '00:00', end: '23:59' });
+    assert.equal((await withdraw(w, id)).status, 400, 'waitlisted cannot withdraw after start');
+
+    const att = (v, body) => request('PUT', `/api/admin/events/${id}/attendance`, { token: admin.token, body: { volunteer_id: v.userId, ...body } });
+    assert.equal((await att(a, { status: null })).status, 400);
+    assert.equal((await att(a, { hours_logged: null })).status, 400);
+    assert.equal((await att(a, { status: 'present', check_in_time: `${inDays(0)}T01:00` })).status, 200);
+    await request('DELETE', `/api/admin/events/${id}`, { token: admin.token });
+    const row = (await pool.query('SELECT check_out_time FROM attendance WHERE event_id = $1 AND volunteer_id = $2', [id, a.userId])).rows[0];
+    assert.ok(row.check_out_time, 'deleting a published event checks out present volunteers');
+
+    // Absent volunteer cannot overwrite admin mark by re-registering
+    const id2 = await createEvent(admin, { max_volunteers: 2 });
+    await signUp(b, id2);
+    const att2 = (body) => request('PUT', `/api/admin/events/${id2}/attendance`, { token: admin.token, body: { volunteer_id: b.userId, ...body } });
+    await att2({ status: 'absent', admin_remarks: 'No show' });
+    assert.equal((await signUp(b, id2)).status, 400);
+
+    // Explicit lower hours_logged with times must NOT fire badge award using full duration hours
+    const id3 = await createEvent(admin, { category: 'Wall Painting', max_volunteers: 2 });
+    await signUp(b, id3);
+    await moveEvent(id3, { date: inDays(-1) });
+    const override = await request('PUT', `/api/admin/events/${id3}/attendance`, {
+        token: admin.token,
+        body: { volunteer_id: b.userId, status: 'present', check_in_time: `${inDays(-1)}T08:00`, check_out_time: `${inDays(-1)}T19:00`, hours_logged: 2 },
+    });
+    assert.equal(override.body.data.hours_logged, '2.00');
+    const badges = (await request('GET', '/api/volunteer/dashboard', { token: b.token })).body.data.impact.earned_badges;
+    assert.ok(!badges.some((x) => x.name === 'Mural Maestro'), 'should not award 10h badge when overridden to 2h');
+
+    // Out-of-range page still returns accurate totalRecords
+    const beyond = (await request('GET', '/api/admin/events?limit=1&offset=999', { token: admin.token })).body;
+    assert.equal(beyond.data.length, 0);
+    assert.ok(beyond.pagination.totalRecords >= 2);
+});

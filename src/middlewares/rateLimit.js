@@ -11,7 +11,7 @@ const build = (options) =>
         ...options,
     });
 
-const accountKey = (req) => String(req.body?.email || '').trim().toLowerCase().slice(0, 255);
+const accountKey = (req) => (typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase().slice(0, 255) : '');
 
 /** Failed logins per account and address, so one shared Wi-Fi does not lock everybody out. */
 const loginLimiter = build({
@@ -23,14 +23,16 @@ const loginLimiter = build({
 /** Failed logins per address across all accounts (password spraying). */
 const loginIpLimiter = build({ limit: env.rateLimit.loginMaxFailures * 10, skipSuccessfulRequests: true });
 
-const registerLimiter = build({ limit: 60 });
+const registerLimiter = build({ limit: 30 });
 const passwordResetLimiter = build({ limit: 5, keyGenerator: (req) => `${ipKeyGenerator(req.ip)}|${accountKey(req)}` });
 const passwordResetIpLimiter = build({ limit: 30 });
+const resetPasswordUserLimiter = build({ limit: 10, keyGenerator: (req) => `${ipKeyGenerator(req.ip)}|${req.valid?.params?.userId || ''}` });
 
 const verifyEmailLimiter = build({ limit: 60 });
 const resendVerificationLimiter = build({ limit: 3, keyGenerator: (req) => req.user.userId });
+const publicLimiter = build({ windowMs: 60_000, limit: 120 });
 
 module.exports = {
-    loginLimiter, loginIpLimiter, registerLimiter, passwordResetLimiter, passwordResetIpLimiter,
-    verifyEmailLimiter, resendVerificationLimiter,
+    loginLimiter, loginIpLimiter, registerLimiter, passwordResetLimiter, passwordResetIpLimiter, resetPasswordUserLimiter,
+    verifyEmailLimiter, resendVerificationLimiter, publicLimiter,
 };

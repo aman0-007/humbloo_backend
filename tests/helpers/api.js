@@ -18,9 +18,12 @@ async function prepareDatabase() {
     await ensureDatabase();
     const client = new Client(env.db);
     await client.connect();
-    await client.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public');
-    await createMigrator(client, { log: () => {} }).up();
-    await client.end();
+    try {
+        await client.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public');
+        await createMigrator(client, { log: () => {} }).up();
+    } finally {
+        await client.end();
+    }
 }
 
 /** Call once at the top of an integration test file. */
@@ -68,11 +71,11 @@ async function createVolunteer({ verified = true, ...overrides } = {}) {
 
 async function createAdmin({ level = 'full' } = {}) {
     const email = `${unique('admin')}@example.org`;
-    await pool.query(`INSERT INTO users (role, first_name, last_name, email, password_hash, profession, admin_level) VALUES ('admin', 'Test', 'Admin', $1, $2, 'Admin', $3)`, [
-        email,
-        await hashPassword(PASSWORD),
-        level,
-    ]);
+    await pool.query(
+        `INSERT INTO users (role, first_name, last_name, email, password_hash, profession, admin_level, email_verified_at)
+         VALUES ('admin', 'Test', 'Admin', $1, $2, 'Admin', $3, CURRENT_TIMESTAMP)`,
+        [email, await hashPassword(PASSWORD), level]
+    );
     const res = await request('POST', '/api/auth/login', { body: { email, password: PASSWORD } });
     return { ...res.body.data.user, token: res.body.data.token };
 }

@@ -1,5 +1,6 @@
 const { Router } = require('express');
 const { validate } = require('../middlewares/validate');
+const { publicLimiter } = require('../middlewares/rateLimit');
 const { idParams } = require('../common/schemas');
 const events = require('../modules/events/events.controller');
 const eventsSchema = require('../modules/events/events.schema');
@@ -9,6 +10,7 @@ const gallerySchema = require('../modules/gallery/gallery.schema');
 const stats = require('../modules/stats/stats.controller');
 
 const router = Router();
+router.use(publicLimiter);
 const certificateId = validate({ params: idParams('certificate ID') });
 
 router.get('/latest-event', events.getLatestPublic);

@@ -22,6 +22,8 @@ test('accepts a valid event and reports each broken rule', () => {
 test('"today" is the date in India, not in UTC', () => {
     const lateEvening = new Date('2026-05-10T20:00:00Z'); // already 11 May in India
     assert.throws(check({ event_date: '2026-05-10' }, { now: lateEvening }), /past/);
+    assert.throws(check({ event_date: '2026-05-10', start_time: '09:00', end_time: '11:00' }, { now }), /past/);
+    assert.doesNotThrow(check({ event_date: '2026-05-10', start_time: '09:00', end_time: '11:00' }, { now, mustBeInFuture: false }));
 });
 
 test('QR codes only work around the event', () => {

@@ -3,7 +3,7 @@ const { badRequest, notFound } = require('../../common/errors');
 const { MINUTE } = require('../../common/time');
 const events = require('../events/events.repository');
 const timeline = require('../events/timeline.repository');
-const { assertCheckoutWindow } = require('../events/events.rules');
+const { assertCheckoutWindow, CHECKIN_OPENS_BEFORE } = require('../events/events.rules');
 const { verifyQrToken } = require('../auth/tokens');
 const repository = require('./attendance.repository');
 const { promoteWaitlist } = require('./waitlist');
@@ -22,7 +22,7 @@ async function lockEvent(client, eventId) {
 const register = (eventId, userId) =>
     withTransaction(async (client) => {
         const event = await lockEvent(client, eventId);
-        const now = new Date();
+        const now = event.db_now;
         if (event.status !== 'published') throw badRequest('Registration is not available for this event.');
         if (now >= event.starts_at) throw badRequest('Registration has closed. The event has already started.');
         if (event.registration_deadline && now > event.registration_deadline) {
@@ -32,7 +32,7 @@ const register = (eventId, userId) =>
         const existing = await repository.lockForVolunteer(client, eventId, userId);
         if (existing?.status === 'registered') throw badRequest('You have already registered.', 'ALREADY_REGISTERED');
         if (existing?.status === 'waitlisted') throw badRequest('You are already on the waitlist.', 'ALREADY_WAITLISTED');
-        if (existing?.status === 'present') throw badRequest('Attendance has already been marked.');
+        if (existing && ['present', 'absent'].includes(existing.status)) throw badRequest('Attendance has already been marked.');
 
         const registered = await events.countRegistered(client, eventId);
         const isFull = event.max_volunteers != null && registered >= event.max_volunteers;
@@ -50,28 +50,36 @@ const withdraw = (eventId, userId) =>
         if (!attendance) throw badRequest('You are not registered for this event.');
         if (attendance.status === 'withdrawn') throw badRequest('You have already withdrawn from this event.');
         if (!['registered', 'waitlisted'].includes(attendance.status)) throw badRequest('Attendance has already been marked.');
-        if (attendance.status === 'registered' && Date.now() >= event.starts_at.getTime() - WITHDRAW_CUTOFF) {
+        const nowMs = event.db_now.getTime();
+        if (attendance.status === 'registered' && nowMs >= event.starts_at.getTime() - WITHDRAW_CUTOFF) {
             throw badRequest('Cannot withdraw within 30 minutes of the event start time.');
+        }
+        if (attendance.status === 'waitlisted' && nowMs >= event.starts_at.getTime()) {
+            throw badRequest('Cannot withdraw after the event has started.');
         }
 
         await repository.update(client, attendance.attendance_id, { status: 'withdrawn' });
         await timeline.log(client, eventId, userId, ACTIONS.withdrew);
-        await promoteWaitlist(client, eventId);
+        await promoteWaitlist(client, eventId, event);
     });
 
 const checkIn = (token, userId) => {
     const eventId = verifyQrToken(token, 'checkin');
     return withTransaction(async (client) => {
         const event = await lockEvent(client, eventId);
+        const now = event.db_now;
         if (event.status !== 'published') throw badRequest('Check-in is unavailable for this event status.');
-        if (new Date() > event.ends_at) throw badRequest('Event has already ended.');
+        if (now.getTime() < event.starts_at.getTime() - CHECKIN_OPENS_BEFORE) {
+            throw badRequest('Check-in opens 30 minutes before the event.');
+        }
+        if (now > event.ends_at) throw badRequest('Event has already ended.');
 
         const attendance = await repository.lockForVolunteer(client, eventId, userId);
         if (!attendance) throw badRequest('You are not registered for this event.');
         if (attendance.status === 'present') throw badRequest('Already checked in.');
         if (attendance.status !== 'registered') throw badRequest(`Cannot check in. Current status is '${attendance.status}'.`);
 
-        const updated = await repository.update(client, attendance.attendance_id, { status: 'present', check_in_time: new Date() });
+        const updated = await repository.update(client, attendance.attendance_id, { status: 'present', check_in_time: now });
         await timeline.log(client, eventId, userId, ACTIONS.checkedIn);
         return updated;
     });
@@ -81,15 +89,16 @@ const checkOut = (token, userId) => {
     const eventId = verifyQrToken(token, 'checkout');
     return withTransaction(async (client) => {
         const event = await lockEvent(client, eventId);
+        const now = event.db_now;
         if (event.status !== 'published') throw badRequest('Checkout is unavailable for this event.');
-        assertCheckoutWindow(event);
+        assertCheckoutWindow(event, now);
 
         const attendance = await repository.lockForVolunteer(client, eventId, userId);
         if (!attendance) throw badRequest('You are not registered for this event.');
         if (attendance.status !== 'present') throw badRequest('You must check in before checking out.');
         if (attendance.check_out_time) throw badRequest('You have already checked out.');
 
-        const updated = await repository.update(client, attendance.attendance_id, { check_out_time: new Date() });
+        const updated = await repository.update(client, attendance.attendance_id, { check_out_time: now });
         await timeline.log(client, eventId, userId, ACTIONS.checkedOut);
         return updated;
     });
@@ -118,19 +127,36 @@ const updateManually = (eventId, find, input, adminId) =>
         if (!current) throw notFound('No attendance record found for this volunteer at this event.');
 
         const { hours_logged: hours, status, ...rest } = input;
-        const clearsATime = ['check_in_time', 'check_out_time'].some((key) => rest[key] === null && current[key] !== null);
-        const changes = { ...rest, status: status ?? undefined, hours_logged: hours ?? (clearsATime ? 0 : undefined) };
-        const { hours_logged: explicitHours, ...columns } = { ...changes, ...defaultTimes(event, current, changes) };
+        const targetStatus = status ?? current.status;
+        if (targetStatus !== 'present') {
+            if ((rest.check_in_time != null) || (rest.check_out_time != null) || (hours !== undefined && hours > 0)) {
+                throw badRequest('Attendance times and hours can only be set when status is present.');
+            }
+        }
 
-        // Setting times makes a trigger calculate the hours. Hours typed by the admin win, so save them last.
-        let updated = await repository.update(client, current.attendance_id, { ...columns, marked_by: adminId });
-        if (explicitHours !== undefined) {
-            updated = await repository.update(client, current.attendance_id, { hours_logged: explicitHours });
+        const leavingPresent = current.status === 'present' && targetStatus !== 'present';
+        const clearsATime = ['check_in_time', 'check_out_time'].some((key) => rest[key] === null && current[key] !== null);
+        const resolvedHours = hours ?? (clearsATime || leavingPresent ? 0 : undefined);
+        const changes = { ...rest, status, hours_logged: resolvedHours };
+        const payload = { ...changes, ...defaultTimes(event, current, changes, event.db_now), marked_by: adminId };
+
+        // Save in a single UPDATE; when explicit hours are supplied, tell the trigger not to overwrite them
+        // so downstream certificate and badge triggers fire once with the final hours value.
+        let updated;
+        if (resolvedHours !== undefined) {
+            await repository.setManualHours(client, true);
+            try {
+                updated = await repository.update(client, current.attendance_id, payload);
+            } finally {
+                await repository.setManualHours(client, false);
+            }
+        } else {
+            updated = await repository.update(client, current.attendance_id, payload);
         }
 
         await timeline.log(client, eventId, adminId, `Admin manually updated attendance for volunteer ${current.volunteer_id}`);
         const freedAPlace = TAKES_A_PLACE.includes(current.status) && !TAKES_A_PLACE.includes(updated.status);
-        if (freedAPlace) await promoteWaitlist(client, eventId);
+        if (freedAPlace) await promoteWaitlist(client, eventId, event);
         return updated;
     });
 

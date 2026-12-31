@@ -4,13 +4,13 @@ const { istDate } = require('../../common/time');
 
 const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 
-const emptyToNull = (schema) => z.preprocess((v) => (v === '' ? null : v), schema);
+const emptyToNull = (schema) => z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? null : v), schema);
 const textList = (name) => z.array(z.string().trim().min(1).max(100), { error: `${name} must be a list.` }).max(50).nullish();
 
 const dateOfBirth = emptyToNull(
     s
         .date('Date of birth')
-        .refine((v) => v < istDate() && v > '1900-01-01', 'Date of birth is invalid.')
+        .refine((v) => v < istDate() && v >= '1900-01-01', 'Date of birth is invalid.')
         .nullish()
 );
 
@@ -46,10 +46,12 @@ const profileFields = {
     residentialAddress: s.clearableText('Address', 500),
     city: s.clearableText('City', 100),
     state: s.clearableText('State', 100),
-    pincode: s.clearableText('Pincode', 10),
+    pincode: s
+        .clearableText('Pincode', 10)
+        .refine((v) => !v || /^\d{4,10}$/.test(v), 'Please enter a valid pincode.'),
     emergencyContactName: s.clearableText('Emergency contact name', 100),
     emergencyContactRelation: s.clearableText('Emergency contact relation', 50),
-    emergencyContactNumber: s.clearableText('Emergency contact number', 20),
+    emergencyContactNumber: emptyToNull(s.phone.nullish()),
     medicalConditions: s.clearableText('Medical conditions', 2000),
     educationLevel: s.clearableText('Education level', 100),
     collegeName: s.clearableText('College name', 150),
@@ -75,7 +77,7 @@ const adminUpdate = z
 
 const list = z.object({
     search: s.queryText,
-    status: z.enum(['active', 'inactive']).optional().catch(undefined),
+    status: z.preprocess((v) => (v === '' ? undefined : v), z.enum(['active', 'inactive'], { error: "Invalid status. Must be 'active' or 'inactive'." }).optional()),
     sortBy: z.enum(['created', 'name', 'hours']).catch('created').default('created'),
     sortOrder: z.string().optional().transform((v) => (v?.toUpperCase() === 'ASC' ? 'ASC' : 'DESC')),
     ...s.pageQuery(50, 1000),

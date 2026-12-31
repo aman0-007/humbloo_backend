@@ -11,7 +11,7 @@ const register = z
         lastName: s.requiredText('Last name', 50),
         email: s.email,
         password: s.newPassword,
-        phoneNumber: z.preprocess((v) => (v === '' ? null : v), s.phone.nullish()),
+        phoneNumber: z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? null : v), s.phone.nullish()),
     })
     .refine((v) => v.collegeName || v.profession, { message: 'Either College Name or Profession must be provided.', path: ['collegeName'] });
 

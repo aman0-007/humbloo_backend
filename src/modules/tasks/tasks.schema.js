@@ -12,7 +12,7 @@ const fields = {
     event_id: optionalId('event ID'),
     deadline: s.dateTime('Deadline'),
     is_public: z.boolean({ error: 'is_public must be true or false.' }).optional(),
-    hours_awarded: s.hours('Hours', 500).nullish(),
+    hours_awarded: s.hours('Hours', 500).optional(),
 };
 
 const create = z.object(fields);
@@ -21,7 +21,7 @@ const update = z.object(fields).partial().refine((v) => Object.values(v).some((x
 const changeStatus = z.object({
     status: z.enum(STATUSES, { error: 'Invalid status.' }),
     admin_remarks: s.clearableText('Remarks', 2000),
-    hours_awarded: s.hours('Hours awarded', 500).nullish(),
+    hours_awarded: s.hours('Hours awarded', 500).optional(),
 });
 
 const progress = z.object({

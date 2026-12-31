@@ -26,8 +26,12 @@ module.exports = {
     },
 
     resendVerification: async (req, res) => {
-        await service.resendVerification(req.user.userId);
-        sendOk(res, { message: 'We sent you a new confirmation link. Please check your inbox and spam folder.' });
+        const { alreadyVerified } = await service.resendVerification(req.user.userId);
+        sendOk(res, {
+            message: alreadyVerified
+                ? 'Your email address is already confirmed.'
+                : 'We sent you a new confirmation link. Please check your inbox and spam folder.',
+        });
     },
 
     changePassword: async (req, res) =>

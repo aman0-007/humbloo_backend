@@ -43,10 +43,9 @@ class Params {
  * (never from raw input); undefined values are skipped.
  */
 function setClause(fields, params) {
-    return Object.entries(fields)
-        .filter(([, value]) => value !== undefined)
-        .map(([column, value]) => `${column} = ${params.add(value)}`)
-        .join(', ');
+    const entries = Object.entries(fields).filter(([, value]) => value !== undefined);
+    if (!entries.length) throw new Error('Cannot build UPDATE statement without any fields.');
+    return entries.map(([column, value]) => `${column} = ${params.add(value)}`).join(', ');
 }
 
 module.exports = {

@@ -160,8 +160,7 @@ paths:
   /api/volunteer/events:
     get:
       summary: Browse available events for volunteers
-      description: Fetches published upcoming events along with the volunteer's
-        personal registration status for each.
+      description: Fetches non-deleted published, completed, and cancelled events (plus archived events where the volunteer was present) along with the volunteer's registration status and top-level `count` (capped at 200).
       tags:
         - Volunteer Events
       responses:
@@ -169,13 +168,14 @@ paths:
           description: List of events retrieved successfully
         "401":
           description: Unauthorized
+        "403":
+          description: Forbidden (Volunteer role required)
         "500":
           description: Server error
   /api/volunteer/events/{id}/register:
     post:
       summary: Register for an event
-      description: Enrolls the logged-in volunteer into a specific published event,
-        checking limits and deadlines.
+      description: Enrolls the logged-in volunteer into a published event (or waitlists them with status 200 when full), checking deadlines and email verification.
       tags:
         - Volunteer Events
       parameters:
@@ -188,17 +188,21 @@ paths:
           description: Event UUID
       responses:
         "200":
-          description: Successfully registered
+          description: Registered, or waitlisted when event is at capacity
         "400":
-          description: Event full, deadline passed, or already registered
+          description: Deadline passed, event started/unavailable, already registered/waitlisted, or attendance already marked
         "401":
           description: Unauthorized
+        "403":
+          description: Volunteer role required, or email address not verified (EMAIL_NOT_VERIFIED)
+        "404":
+          description: Event not found
         "500":
           description: Server error
   /api/volunteer/events/{id}/withdraw:
     post:
       summary: Withdraw registration from an event
-      description: Cancels the volunteer's registration for a specific event.
+      description: Cancels the volunteer's registration or waitlist place for a published event (registered cutoff 30 minutes before start; waitlisted cutoff at start).
       tags:
         - Volunteer Events
       parameters:
@@ -213,16 +217,19 @@ paths:
         "200":
           description: Successfully withdrawn
         "400":
-          description: Not registered or event already passed
+          description: Not registered, already withdrawn, attendance already marked, non-published event, or past cutoff
         "401":
           description: Unauthorized
+        "403":
+          description: Forbidden (Volunteer role required)
+        "404":
+          description: Event not found
         "500":
           description: Server error
   /api/volunteer/events/check-in:
     post:
       summary: Scan check-in QR code
-      description: Verifies a short-lived dynamic QR token and marks the volunteer as
-        present.
+      description: Verifies a short-lived dynamic QR token (available from 30 minutes before start until end) and marks the volunteer as present. Legacy body alias `qrToken` is also accepted.
       tags:
         - Volunteer Attendance
       requestBody:
@@ -236,19 +243,24 @@ paths:
               properties:
                 token:
                   type: string
+                  minLength: 1
+                  maxLength: 4000
                   description: Content of the scanned QR code
       responses:
         "200":
           description: Success
         "400":
-          description: Validation error
+          description: Validation error or invalid/expired QR code
         "401":
           description: Not logged in, or session expired
+        "403":
+          description: Forbidden (Volunteer role required)
+        "404":
+          description: Event not found
   /api/volunteer/events/check-out:
     post:
       summary: Scan checkout QR code
-      description: Verifies a checkout dynamic QR token and records check-out time,
-        triggering automated hour tracking.
+      description: Verifies a checkout QR token (valid from start until 2 hours after end) and records check-out time, triggering automated hour tracking. Legacy body alias `qrToken` is also accepted.
       tags:
         - Volunteer Attendance
       requestBody:
@@ -262,19 +274,24 @@ paths:
               properties:
                 token:
                   type: string
+                  minLength: 1
+                  maxLength: 4000
                   description: Content of the scanned QR code
       responses:
         "200":
           description: Success
         "400":
-          description: Validation error
+          description: Validation error or invalid/expired QR code
         "401":
           description: Not logged in, or session expired
+        "403":
+          description: Forbidden (Volunteer role required)
+        "404":
+          description: Event not found
   /api/volunteer/certificates:
     get:
       summary: List earned certificates
-      description: Retrieves all verifiable certificates automatically generated for
-        this volunteer upon event completion.
+      description: Retrieves non-revoked event, task, and master certificates earned by this volunteer (up to 200).
       tags:
         - Volunteer Certificates
       responses:
@@ -282,13 +299,14 @@ paths:
           description: Certificates retrieved successfully
         "401":
           description: Unauthorized
+        "403":
+          description: Forbidden (Volunteer role required)
         "500":
           description: Server error
   /api/volunteer/certificates/{id}/download:
     get:
       summary: Download certificate data
-      description: Fetches the exact JSON properties (name, event, hours, date) needed
-        to render the certificate on the frontend HTML5 canvas.
+      description: Fetches JSON properties needed to render the certificate on the frontend HTML5 canvas.
       tags:
         - Volunteer Certificates
       parameters:
@@ -302,8 +320,12 @@ paths:
       responses:
         "200":
           description: Certificate data retrieved successfully
+        "400":
+          description: Invalid certificate ID format
         "401":
           description: Unauthorized
+        "403":
+          description: Forbidden (Volunteer role required)
         "404":
           description: Certificate not found or access denied
         "500":
@@ -311,8 +333,7 @@ paths:
   /api/volunteer/tasks:
     get:
       summary: Get volunteer tasks
-      description: Retrieves a list of tasks assigned directly to this volunteer as
-        well as unassigned public tasks.
+      description: Retrieves paginated tasks assigned to this volunteer as well as public tasks assigned to others (with private remarks hidden for non-assignees).
       tags:
         - Volunteer Tasks
       parameters:
@@ -321,16 +342,19 @@ paths:
           schema:
             type: integer
             default: 50
+            minimum: 1
+            maximum: 500
           description: Maximum number of tasks to return
         - in: query
           name: offset
           schema:
             type: integer
             default: 0
+            minimum: 0
           description: Number of tasks to skip
       responses:
         "200":
-          description: Tasks retrieved successfully
+          description: Tasks retrieved successfully with pagination metadata
         "401":
           description: Unauthorized
         "403":
@@ -340,8 +364,7 @@ paths:
   /api/volunteer/tasks/{id}/progress:
     patch:
       summary: Update task progress
-      description: Allows the assigned volunteer to update progress (move to
-        in_progress or pending_verification) and provide remarks.
+      description: Allows the assigned volunteer to update progress (move to in_progress or pending_verification) and provide remarks.
       tags:
         - Volunteer Tasks
       parameters:
@@ -368,6 +391,8 @@ paths:
                     - pending_verification
                 volunteer_remarks:
                   type: string
+                  nullable: true
+                  maxLength: 2000
       responses:
         "200":
           description: Task updated successfully
@@ -384,7 +409,7 @@ paths:
   /api/volunteer/tasks/{id}:
     get:
       summary: Get task details
-      description: Retrieves details and timeline history for a specific task.
+      description: Retrieves details and timeline history for a task assigned to this volunteer or marked public (private remarks are nulled for non-assignees).
       tags:
         - Volunteer Tasks
       parameters:
@@ -398,11 +423,13 @@ paths:
       responses:
         "200":
           description: Task details retrieved successfully
+        "400":
+          description: Invalid task ID format
         "401":
           description: Unauthorized
         "403":
-          description: Access denied (private task assigned to another volunteer)
+          description: Forbidden (Volunteer role required)
         "404":
-          description: Task not found
+          description: Task not found or private task assigned to another user
         "500":
           description: Server error

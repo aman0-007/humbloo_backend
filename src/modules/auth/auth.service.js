@@ -1,4 +1,4 @@
-const { pool } = require('../../config/database');
+const { pool, withTransaction } = require('../../config/database');
 const { env } = require('../../config/env');
 const { unauthorized, badRequest, notFound, conflict } = require('../../common/errors');
 const mailer = require('../../common/mailer');
@@ -19,10 +19,11 @@ const toSession = (user) => ({
 });
 
 /** Throws 409 when the email or phone belongs to another account. */
-async function assertContactIsFree({ email, phone, exceptUserId }) {
-    const [taken] = await repository.findConflicts(pool, { email, phone, exceptUserId });
+async function assertContactIsFree({ email, phone, exceptUserId }, db = pool) {
+    const [taken] = await repository.findConflicts(db, { email, phone, exceptUserId });
     if (!taken) return;
-    const field = email && taken.email.toLowerCase() === email ? 'email' : 'phone number';
+    const normalizedEmail = email?.toLowerCase();
+    const field = normalizedEmail && taken.email.toLowerCase() === normalizedEmail ? 'email' : 'phone number';
     throw taken.is_active
         ? conflict(`An active account with this ${field} already exists.`, 'ACCOUNT_EXISTS')
         : conflict(`An account with this ${field} was deactivated. Please contact an administrator to restore it.`, 'ACCOUNT_DEACTIVATED');
@@ -30,12 +31,18 @@ async function assertContactIsFree({ email, phone, exceptUserId }) {
 
 async function register({ password, email, phoneNumber, ...profile }) {
     await assertContactIsFree({ email, phone: phoneNumber });
-    const user = await volunteersRepository.create(pool, {
-        ...toColumns(profile),
-        email,
-        phone_number: phoneNumber,
-        password_hash: await hashPassword(password),
-    });
+    let user;
+    try {
+        user = await volunteersRepository.create(pool, {
+            ...toColumns(profile),
+            email,
+            phone_number: phoneNumber,
+            password_hash: await hashPassword(password),
+        });
+    } catch (err) {
+        if (err?.code === '23505') await assertContactIsFree({ email, phone: phoneNumber });
+        throw err;
+    }
     sendVerification(user);
     return toSession(user);
 }
@@ -55,6 +62,7 @@ async function changePassword(userId, { currentPassword, newPassword }) {
         throw badRequest('Incorrect current password.', 'INVALID_CURRENT_PASSWORD');
     }
     const updated = await repository.updatePassword(pool, userId, await hashPassword(newPassword));
+    if (!updated) throw unauthorized('Session expired. Please log in again.', 'TOKEN_REVOKED');
     return { token: signSessionToken(updated) };
 }
 
@@ -83,7 +91,9 @@ function sendVerification(user) {
 async function resendVerification(userId) {
     const user = await repository.findProfile(pool, userId);
     if (!user) throw notFound('User not found.');
-    if (!user.email_verified_at) sendVerification(user);
+    if (user.email_verified_at) return { alreadyVerified: true };
+    sendVerification(user);
+    return { alreadyVerified: false };
 }
 
 async function confirmEmail({ token }) {
@@ -107,9 +117,13 @@ async function resetPassword({ userId, token }, { newPassword }) {
     if (!user || !isValidResetToken(token, user)) {
         throw badRequest('Password reset link is invalid or has expired.', 'RESET_LINK_INVALID');
     }
-    await repository.updatePassword(pool, userId, await hashPassword(newPassword));
-    // The link arrived by email, so the address is theirs.
-    await repository.markEmailVerified(pool, userId, user.email);
+    const newHash = await hashPassword(newPassword);
+    await withTransaction(async (client) => {
+        const updated = await repository.updatePassword(client, userId, newHash, user.password_hash);
+        if (!updated) throw badRequest('Password reset link is invalid or has expired.', 'RESET_LINK_INVALID');
+        // The link arrived by email, so the address is theirs.
+        await repository.markEmailVerified(client, userId, user.email);
+    });
 }
 
 async function getCurrentUser(userId) {

@@ -6,22 +6,29 @@ const { env } = require('./env');
 const PG_DATE_OID = 1082;
 types.setTypeParser(PG_DATE_OID, (value) => value);
 
-const pool = new Pool(env.db);
+const pool = new Pool({
+    ...env.db,
+    statement_timeout: 30_000,
+    idle_in_transaction_session_timeout: 30_000,
+});
 pool.on('error', (err) => console.error('[database] idle client error:', err.message));
 
 /** Run `work(client)` in a transaction: commit on success, roll back on any error. */
 async function withTransaction(work) {
     const client = await pool.connect();
+    let broken = false;
     try {
         await client.query('BEGIN');
         const result = await work(client);
         await client.query('COMMIT');
         return result;
     } catch (error) {
-        await client.query('ROLLBACK').catch(() => {});
+        await client.query('ROLLBACK').catch(() => {
+            broken = true;
+        });
         throw error;
     } finally {
-        client.release();
+        client.release(broken);
     }
 }
 

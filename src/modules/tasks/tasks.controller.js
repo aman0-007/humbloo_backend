@@ -28,6 +28,9 @@ module.exports = {
         sendOk(res, { message: 'Task updated successfully.', data: await service.updateProgress(req.valid.params.id, req.valid.body, req.user.userId) }),
 
     // Volunteer
-    listForVolunteer: async (req, res) => sendOk(res, { data: await service.listForVolunteer(req.user.userId, req.valid.query) }),
+    listForVolunteer: async (req, res) => {
+        const { rows, total } = await service.listForVolunteer(req.user.userId, req.valid.query);
+        sendOk(res, { pagination: paginationMeta(total, req.valid.query), data: rows });
+    },
     getForVolunteer: async (req, res) => sendOk(res, { data: await service.getForVolunteer(req.valid.params.id, req.user.userId) }),
 };

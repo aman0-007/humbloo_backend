@@ -99,3 +99,20 @@ test('a failing migration leaves nothing behind, and edited files are detected',
     assert.equal((await migrator().status()).filter((m) => m.appliedAt).length, 1);
     await assert.rejects(migrator([{ ...all[0], up: `${all[0].up} -- edited` }]).up(), /edited after it was applied/);
 });
+
+test('migration 0009 repairs certificate HTML corrupted by 0005 naive REPLACE', async () => {
+    await migrator(all.slice(0, 8)).up();
+    await client.query(`
+        INSERT INTO users (user_id, first_name, last_name, email, password_hash, profession)
+            VALUES ('00000000-0000-4000-8000-000000000001', 'V', '1', 'quote@example.org', 'x', 'x');
+        INSERT INTO events (event_id, title, status, event_date, start_time, end_time, volunteers_needed, location_name, location_address)
+            VALUES ('00000000-0000-4000-8000-0000000000e2', '"', 'published', '2026-01-10', '10:00', '12:00', 5, 'x', 'x');
+        INSERT INTO attendance (event_id, volunteer_id, status, check_in_time, check_out_time)
+            VALUES ('00000000-0000-4000-8000-0000000000e2', '00000000-0000-4000-8000-000000000001', 'present', '2026-01-10T10:00+05:30', '2026-01-10T12:00+05:30');
+        UPDATE events SET status = 'completed';
+        UPDATE certificates SET description = '<p class=&quot;cert-text&quot;>corrupted</p>'`);
+    await migrator().up();
+    const { description } = (await client.query('SELECT description FROM certificates')).rows[0];
+    assert.ok(description.includes('<p class="cert-text">'));
+    assert.ok(description.includes('&quot;'));
+});

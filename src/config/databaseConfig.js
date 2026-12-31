@@ -3,7 +3,7 @@ require('dotenv').config({ quiet: true });
 const { z } = require('zod');
 
 /** An empty value in .env counts as "not set". */
-const optional = (schema) => z.preprocess((v) => (v === '' ? undefined : v), schema);
+const optional = (schema) => z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? undefined : v), schema);
 const flag = (fallback) => optional(z.enum(['true', 'false']).default(String(fallback))).transform((v) => v === 'true');
 
 function parseEnv(schema, source) {
@@ -17,7 +17,7 @@ const schema = z
     .object({
         DATABASE_URL: optional(z.string().optional()),
         DB_HOST: optional(z.string().optional()),
-        DB_PORT: optional(z.coerce.number().int().default(5432)),
+        DB_PORT: optional(z.coerce.number().int().min(1).max(65535).default(5432)),
         DB_NAME: optional(z.string().optional()),
         DB_USER: optional(z.string().optional()),
         DB_PASSWORD: optional(z.string().optional()),

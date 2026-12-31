@@ -1,5 +1,5 @@
 /** Uniform response envelope: { success, message?, data?, ...extra } */
-function sendOk(res, { httpStatus = 200, message, data, ...extra } = {}) {
+function sendOk(res, { httpStatus = 200, message, data, success: _ignored, ...extra } = {}) {
     return res.status(httpStatus).json({
         success: true,
         ...(message ? { message } : {}),
@@ -19,10 +19,11 @@ function paginationMeta(totalRecords, { limit, offset }) {
 
 /**
  * Split rows selected with `COUNT(*) OVER() AS full_count` into { rows, total }.
+ * When `rows` is empty because `offset` is past the end, callers may pass `fallbackTotal`.
  */
-function splitCount(rows) {
+function splitCount(rows, fallbackTotal = 0) {
     return {
-        total: rows.length ? rows[0].full_count : 0,
+        total: rows.length ? rows[0].full_count : fallbackTotal,
         rows: rows.map(({ full_count: _ignored, ...rest }) => rest),
     };
 }
