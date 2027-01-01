@@ -22,6 +22,9 @@ const DYNAMIC_STATUS = `(CASE
     ELSE 'ongoing'
 END)`;
 
+/** Deleting an event hides it, but a completed one still counts in hours and statistics. */
+const COUNTS_IN_STATISTICS = '(e.is_deleted = FALSE OR e.completed_at IS NOT NULL)';
+
 const HAS_ENDED = `(CURRENT_TIMESTAMP >= ${EVENT_END})`;
 
 /** Escape %, _ and \ so user input is matched literally in ILIKE. */
@@ -49,6 +52,6 @@ function setClause(fields, params) {
 }
 
 module.exports = {
-    NOW_IST, EVENT_START, EVENT_END, REGISTERED_COUNT, REGISTRATION_OPEN, DYNAMIC_STATUS, HAS_ENDED,
+    NOW_IST, EVENT_START, EVENT_END, REGISTERED_COUNT, REGISTRATION_OPEN, DYNAMIC_STATUS, HAS_ENDED, COUNTS_IN_STATISTICS,
     likePattern, Params, setClause,
 };

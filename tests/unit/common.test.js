@@ -41,7 +41,7 @@ test('cookies preserve "=" characters in values', () => {
 });
 
 test('database errors become safe API errors', () => {
-    assert.equal(fromDatabaseError({ code: '23505', constraint: 'users_email_key' }).status, 409);
+    assert.equal(fromDatabaseError({ code: '23505', constraint: 'idx_users_email_lower_unique' }).status, 409);
     assert.equal(fromDatabaseError({ code: '23505', constraint: 'idx_users_email_lower_unique' }).status, 409);
     assert.equal(fromDatabaseError({ code: '22001' }).status, 400);
     assert.equal(fromDatabaseError({ code: '40P01' }).status, 503);

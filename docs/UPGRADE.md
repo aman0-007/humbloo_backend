@@ -19,22 +19,22 @@ These were published in the Git history of this public repository, so treat them
    - `CORS_ORIGINS`: any other website address that calls the API
    - `APP_URL` is no longer used.
 3. `npm ci --omit=dev` (the project now uses `package-lock.json`; `bun.lock` is gone)
-4. Build the fresh initial schema (or reset a disposable database):
+4. Create a new, empty database, put its address in `DATABASE_URL`, and build the schema. Databases from older releases cannot be upgraded; the command refuses them and changes nothing.
 
    ```bash
    npm run db:up
    ```
+5. Create your admin account: `ADMIN_EMAIL=... ADMIN_PASSWORD=... npm run admin:create`
+6. Start the API and check `/api/ready`.
 
-   To wipe and rebuild a local database cleanly: `npm run db:reset -- --force` (or `make docker-wipe force=1 && make docker-up` with Docker).
-5. Restart the API and check `/api/ready`.
-
-To roll back all three initial migrations (`0001_schema_and_indexes`, `0002_functions_triggers_and_views`, `0003_seed_data`), run `npm run db:down -- 3` (this drops all seed data, views, triggers, functions, tables, and enum types).
+To roll back all three initial migrations (`0001_schema_and_indexes`, `0002_functions_triggers_and_views`, `0003_seed_data`), run `npm run db:down -- 3` (this deletes all data).
 
 ## What the initial schema enforces
 
 - Registration deadlines are validated against event end time in `Asia/Kolkata`.
 - Certificate descriptions are HTML-escaped; event and task certificates follow corrections and revoke cleanly when eligibility disappears. Master certificates require at least 60 active hours and preserve original `issued_at` while active.
-- Soft-deleted events are excluded from stats, ranks, badges, and master certificates.
+- Deleting a completed event hides it but keeps its hours, badges and certificates. An event deleted before completion does not count.
+- Badges and certificates are taken back when a correction removes the hours they were based on.
 - Case-insensitive email uniqueness (`idx_users_email_lower_unique`) and digit-normalized phone uniqueness (`idx_users_phone_digits_unique`) are enforced in PostgreSQL.
 
 ## What behaves differently
@@ -50,3 +50,4 @@ To roll back all three initial migrations (`0001_schema_and_indexes`, `0002_func
 - Event/task certificates need more than 0 hours and follow later corrections of attendance; master certificates require at least 60 total hours.
 - Only its creator manages a task. If that admin was deactivated, every admin can.
 - Public event data no longer contains the contact's phone number.
+- The photo gallery and its endpoints are gone.

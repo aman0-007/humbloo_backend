@@ -1,4 +1,4 @@
-const { likePattern, Params, setClause, EVENT_START, EVENT_END } = require('../../common/sql');
+const { likePattern, Params, setClause, EVENT_START, EVENT_END, COUNTS_IN_STATISTICS } = require('../../common/sql');
 
 const SORT_COLUMNS = {
     created: (dir) => `u.created_at ${dir}`,
@@ -179,7 +179,7 @@ const recentHistory = async (db, userId) =>
         await db.query(
             `SELECT e.event_id, e.title, e.category, e.event_date, a.hours_logged, a.check_in_time, a.check_out_time
              FROM attendance a JOIN events e ON e.event_id = a.event_id
-             WHERE a.volunteer_id = $1 AND a.status = 'present' AND e.is_deleted = FALSE
+             WHERE a.volunteer_id = $1 AND a.status = 'present' AND ${COUNTS_IN_STATISTICS}
              ORDER BY e.event_date DESC, a.attendance_id DESC LIMIT 5`,
             [userId]
         )

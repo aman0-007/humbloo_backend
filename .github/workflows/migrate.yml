@@ -15,9 +15,9 @@ on:
       command:
         description: What to do
         type: choice
-        options: [status, up, down, baseline]
+        options: [status, up, down]
       argument:
-        description: "up/down: number of migrations. baseline: last migration number the database already has."
+        description: "up/down: number of migrations"
         required: false
       confirm:
         description: Type the environment name to allow "down" (it can delete data)
@@ -52,7 +52,7 @@ jobs:
           fi
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
-        with: { node-version: 22, cache: npm }
+        with: { node-version: 24, cache: npm }
       - run: npm ci --omit=dev
       - run: node scripts/migrate.js "$COMMAND" ${ARGUMENT:+"$ARGUMENT"}
       - if: always()

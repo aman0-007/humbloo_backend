@@ -1,0 +1,2286 @@
+# Objects returned by the API. The integration tests compare every real answer with them (tests/helpers/contract.js).
+schemas:
+  Pagination:
+    type: object
+    required:
+      - totalRecords
+      - pageSize
+      - currentPage
+      - totalPages
+    properties:
+      totalRecords:
+        type: integer
+      pageSize:
+        type: integer
+      currentPage:
+        type: integer
+      totalPages:
+        type: integer
+  Error:
+    type: object
+    required:
+      - success
+      - code
+      - message
+    properties:
+      success:
+        type: boolean
+        enum:
+          - false
+      code:
+        type: string
+        description: Machine-readable, e.g. VALIDATION_ERROR
+        example: VALIDATION_ERROR
+      message:
+        type: string
+        description: Can be shown to the user
+      errors:
+        type: array
+        description: "Only on validation errors: every invalid field"
+        items:
+          type: object
+          required:
+            - field
+            - message
+          properties:
+            field:
+              type: string
+            message:
+              type: string
+  Session:
+    type: object
+    required:
+      - token
+      - user
+    properties:
+      token:
+        type: string
+      user:
+        type: object
+        required:
+          - userId
+          - firstName
+          - lastName
+          - email
+          - role
+          - adminLevel
+          - emailVerified
+        properties:
+          userId:
+            type: string
+            format: uuid
+          firstName:
+            type: string
+          lastName:
+            type: string
+          email:
+            type: string
+          role:
+            type: string
+            enum:
+              - admin
+              - volunteer
+          adminLevel:
+            type: string
+            enum:
+              - full
+              - coordinator
+            nullable: true
+          emailVerified:
+            type: boolean
+  NewToken:
+    type: object
+    required:
+      - token
+    properties:
+      token:
+        type: string
+  CurrentUser:
+    type: object
+    required:
+      - userId
+      - role
+      - adminLevel
+      - emailVerified
+      - firstName
+      - lastName
+      - fullName
+      - email
+      - phoneNumber
+      - collegeName
+      - profession
+      - city
+      - state
+      - bloodGroup
+      - isActive
+      - createdAt
+    properties:
+      userId:
+        type: string
+        format: uuid
+      role:
+        type: string
+        enum:
+          - admin
+          - volunteer
+      adminLevel:
+        type: string
+        enum:
+          - full
+          - coordinator
+        nullable: true
+      emailVerified:
+        type: boolean
+      firstName:
+        type: string
+      lastName:
+        type: string
+      fullName:
+        type: string
+      email:
+        type: string
+      phoneNumber:
+        type: string
+        nullable: true
+      collegeName:
+        type: string
+        nullable: true
+      profession:
+        type: string
+        nullable: true
+      city:
+        type: string
+        nullable: true
+      state:
+        type: string
+        nullable: true
+      bloodGroup:
+        type: string
+        enum:
+          - A+
+          - A-
+          - B+
+          - B-
+          - AB+
+          - AB-
+          - O+
+          - O-
+        nullable: true
+      isActive:
+        type: boolean
+      createdAt:
+        type: string
+        format: date-time
+  AccountSummary:
+    type: object
+    required:
+      - user_id
+      - first_name
+      - last_name
+      - email
+      - phone_number
+      - email_verified_at
+      - is_active
+    properties:
+      user_id:
+        type: string
+        format: uuid
+      first_name:
+        type: string
+      last_name:
+        type: string
+      email:
+        type: string
+      phone_number:
+        type: string
+        nullable: true
+      email_verified_at:
+        type: string
+        format: date-time
+        nullable: true
+      is_active:
+        type: boolean
+  VolunteerProfile:
+    type: object
+    required:
+      - first_name
+      - last_name
+      - email
+      - phone_number
+      - date_of_birth
+      - gender
+      - blood_group
+      - residential_address
+      - city
+      - state
+      - pincode
+      - emergency_contact_name
+      - emergency_contact_relation
+      - emergency_contact_number
+      - medical_conditions
+      - education_level
+      - college_name
+      - profession
+      - skills
+      - languages_spoken
+      - interested_activities
+      - created_at
+    properties:
+      first_name:
+        type: string
+      last_name:
+        type: string
+      email:
+        type: string
+      phone_number:
+        type: string
+        nullable: true
+      date_of_birth:
+        type: string
+        format: date
+        nullable: true
+      gender:
+        type: string
+        nullable: true
+      blood_group:
+        type: string
+        enum:
+          - A+
+          - A-
+          - B+
+          - B-
+          - AB+
+          - AB-
+          - O+
+          - O-
+        nullable: true
+      residential_address:
+        type: string
+        nullable: true
+      city:
+        type: string
+        nullable: true
+      state:
+        type: string
+        nullable: true
+      pincode:
+        type: string
+        nullable: true
+      emergency_contact_name:
+        type: string
+        nullable: true
+      emergency_contact_relation:
+        type: string
+        nullable: true
+      emergency_contact_number:
+        type: string
+        nullable: true
+      medical_conditions:
+        type: string
+        nullable: true
+      education_level:
+        type: string
+        nullable: true
+      college_name:
+        type: string
+        nullable: true
+      profession:
+        type: string
+        nullable: true
+      skills:
+        type: array
+        items:
+          type: string
+        nullable: true
+      languages_spoken:
+        type: array
+        items:
+          type: string
+        nullable: true
+      interested_activities:
+        type: array
+        items:
+          type: string
+        nullable: true
+      created_at:
+        type: string
+        format: date-time
+  VolunteerDashboard:
+    type: object
+    required:
+      - impact
+      - upcomingEvents
+      - recentHistory
+    properties:
+      impact:
+        type: object
+        required:
+          - total_activities_attended
+          - total_hours_logged
+          - current_rank
+          - current_rank_icon
+          - current_rank_color
+          - next_rank_hours
+          - earned_badges
+        properties:
+          total_activities_attended:
+            type: string
+            description: Events with hours plus completed tasks
+          total_hours_logged:
+            type: string
+            description: Decimal number as text
+          current_rank:
+            type: string
+          current_rank_icon:
+            type: string
+          current_rank_color:
+            type: string
+          next_rank_hours:
+            type: string
+            nullable: true
+          earned_badges:
+            type: array
+            items:
+              type: object
+              required:
+                - badge_id
+                - name
+                - icon_name
+                - awarded_at
+              properties:
+                badge_id:
+                  type: string
+                  format: uuid
+                name:
+                  type: string
+                icon_name:
+                  type: string
+                awarded_at:
+                  type: string
+            description: Badges are taken back when a correction removes the hours they were based on
+      upcomingEvents:
+        type: array
+        items:
+          type: object
+          required:
+            - event_id
+            - title
+            - event_date
+            - start_time
+            - end_time
+            - location_name
+            - location_address
+          properties:
+            event_id:
+              type: string
+              format: uuid
+            title:
+              type: string
+            event_date:
+              type: string
+              format: date
+            start_time:
+              type: string
+            end_time:
+              type: string
+            location_name:
+              type: string
+            location_address:
+              type: string
+      recentHistory:
+        type: array
+        items:
+          type: object
+          required:
+            - event_id
+            - title
+            - category
+            - event_date
+            - hours_logged
+            - check_in_time
+            - check_out_time
+          properties:
+            event_id:
+              type: string
+              format: uuid
+            title:
+              type: string
+            category:
+              type: string
+              enum:
+                - Teaching & Mentorship
+                - Tech & Development
+                - Media & Photography
+                - Content & Design
+                - Wall Painting
+                - Core & Planning
+                - Other
+            event_date:
+              type: string
+              format: date
+            hours_logged:
+              type: string
+              description: Decimal number as text, e.g. "3.00"
+            check_in_time:
+              type: string
+              format: date-time
+              nullable: true
+            check_out_time:
+              type: string
+              format: date-time
+              nullable: true
+  Event:
+    type: object
+    required:
+      - event_id
+      - created_by
+      - title
+      - description
+      - category
+      - status
+      - event_date
+      - start_time
+      - end_time
+      - registration_deadline
+      - volunteers_needed
+      - min_volunteers
+      - max_volunteers
+      - location_name
+      - location_address
+      - google_maps_link
+      - contact_person_name
+      - contact_person_phone
+      - completed_at
+      - created_at
+      - updated_at
+    properties:
+      event_id:
+        type: string
+        format: uuid
+      created_by:
+        type: string
+        format: uuid
+        nullable: true
+      title:
+        type: string
+      description:
+        type: string
+        nullable: true
+      category:
+        type: string
+        enum:
+          - Teaching & Mentorship
+          - Tech & Development
+          - Media & Photography
+          - Content & Design
+          - Wall Painting
+          - Core & Planning
+          - Other
+      status:
+        type: string
+        enum:
+          - draft
+          - published
+          - completed
+          - cancelled
+          - archived
+      event_date:
+        type: string
+        format: date
+      start_time:
+        type: string
+      end_time:
+        type: string
+      registration_deadline:
+        type: string
+        format: date-time
+        nullable: true
+      volunteers_needed:
+        type: integer
+      min_volunteers:
+        type: integer
+      max_volunteers:
+        type: integer
+        nullable: true
+      location_name:
+        type: string
+      location_address:
+        type: string
+      google_maps_link:
+        type: string
+        nullable: true
+      contact_person_name:
+        type: string
+        nullable: true
+      contact_person_phone:
+        type: string
+        nullable: true
+      completed_at:
+        type: string
+        format: date-time
+        nullable: true
+        description: Set once on completion; certificates are issued at that moment
+      created_at:
+        type: string
+        format: date-time
+      updated_at:
+        type: string
+        format: date-time
+  EventListItem:
+    type: object
+    required:
+      - event_id
+      - created_by
+      - title
+      - description
+      - category
+      - status
+      - event_date
+      - start_time
+      - end_time
+      - registration_deadline
+      - volunteers_needed
+      - min_volunteers
+      - max_volunteers
+      - location_name
+      - location_address
+      - google_maps_link
+      - contact_person_name
+      - contact_person_phone
+      - completed_at
+      - created_at
+      - updated_at
+      - registration_open
+      - volunteers_registered
+      - dynamic_status
+      - has_ended
+    properties:
+      event_id:
+        type: string
+        format: uuid
+      created_by:
+        type: string
+        format: uuid
+        nullable: true
+      title:
+        type: string
+      description:
+        type: string
+        nullable: true
+      category:
+        type: string
+        enum:
+          - Teaching & Mentorship
+          - Tech & Development
+          - Media & Photography
+          - Content & Design
+          - Wall Painting
+          - Core & Planning
+          - Other
+      status:
+        type: string
+        enum:
+          - draft
+          - published
+          - completed
+          - cancelled
+          - archived
+      event_date:
+        type: string
+        format: date
+      start_time:
+        type: string
+      end_time:
+        type: string
+      registration_deadline:
+        type: string
+        format: date-time
+        nullable: true
+      volunteers_needed:
+        type: integer
+      min_volunteers:
+        type: integer
+      max_volunteers:
+        type: integer
+        nullable: true
+      location_name:
+        type: string
+      location_address:
+        type: string
+      google_maps_link:
+        type: string
+        nullable: true
+      contact_person_name:
+        type: string
+        nullable: true
+      contact_person_phone:
+        type: string
+        nullable: true
+      completed_at:
+        type: string
+        format: date-time
+        nullable: true
+        description: Set once on completion; certificates are issued at that moment
+      created_at:
+        type: string
+        format: date-time
+      updated_at:
+        type: string
+        format: date-time
+      registration_open:
+        type: boolean
+        description: Published, not started and before the registration deadline
+      volunteers_registered:
+        type: integer
+      dynamic_status:
+        type: string
+        enum:
+          - draft
+          - upcoming
+          - ongoing
+          - completed
+          - cancelled
+          - archived
+        description: Like status, but a published event is "upcoming" until it starts and "ongoing" until an admin completes it
+      has_ended:
+        type: boolean
+        description: The end time has passed; the event can be completed
+  EventDetails:
+    type: object
+    required:
+      - event_id
+      - created_by
+      - title
+      - description
+      - category
+      - status
+      - event_date
+      - start_time
+      - end_time
+      - registration_deadline
+      - volunteers_needed
+      - min_volunteers
+      - max_volunteers
+      - location_name
+      - location_address
+      - google_maps_link
+      - contact_person_name
+      - contact_person_phone
+      - completed_at
+      - created_at
+      - updated_at
+      - registration_open
+      - dynamic_status
+      - has_ended
+      - creator_first
+      - creator_last
+      - roster
+      - timeline
+    properties:
+      event_id:
+        type: string
+        format: uuid
+      created_by:
+        type: string
+        format: uuid
+        nullable: true
+      title:
+        type: string
+      description:
+        type: string
+        nullable: true
+      category:
+        type: string
+        enum:
+          - Teaching & Mentorship
+          - Tech & Development
+          - Media & Photography
+          - Content & Design
+          - Wall Painting
+          - Core & Planning
+          - Other
+      status:
+        type: string
+        enum:
+          - draft
+          - published
+          - completed
+          - cancelled
+          - archived
+      event_date:
+        type: string
+        format: date
+      start_time:
+        type: string
+      end_time:
+        type: string
+      registration_deadline:
+        type: string
+        format: date-time
+        nullable: true
+      volunteers_needed:
+        type: integer
+      min_volunteers:
+        type: integer
+      max_volunteers:
+        type: integer
+        nullable: true
+      location_name:
+        type: string
+      location_address:
+        type: string
+      google_maps_link:
+        type: string
+        nullable: true
+      contact_person_name:
+        type: string
+        nullable: true
+      contact_person_phone:
+        type: string
+        nullable: true
+      completed_at:
+        type: string
+        format: date-time
+        nullable: true
+        description: Set once on completion; certificates are issued at that moment
+      created_at:
+        type: string
+        format: date-time
+      updated_at:
+        type: string
+        format: date-time
+      registration_open:
+        type: boolean
+        description: Published, not started and before the registration deadline
+      dynamic_status:
+        type: string
+        enum:
+          - draft
+          - upcoming
+          - ongoing
+          - completed
+          - cancelled
+          - archived
+        description: Like status, but a published event is "upcoming" until it starts and "ongoing" until an admin completes it
+      has_ended:
+        type: boolean
+        description: The end time has passed; the event can be completed
+      creator_first:
+        type: string
+        nullable: true
+      creator_last:
+        type: string
+        nullable: true
+      roster:
+        type: array
+        items:
+          type: object
+          required:
+            - attendance_id
+            - attendance_status
+            - check_in_time
+            - check_out_time
+            - hours_logged
+            - admin_remarks
+            - registered_at
+            - user_id
+            - first_name
+            - last_name
+            - email
+            - phone_number
+          properties:
+            attendance_id:
+              type: string
+              format: uuid
+            attendance_status:
+              type: string
+              enum:
+                - registered
+                - withdrawn
+                - present
+                - absent
+                - waitlisted
+            check_in_time:
+              type: string
+              format: date-time
+              nullable: true
+            check_out_time:
+              type: string
+              format: date-time
+              nullable: true
+            hours_logged:
+              type: string
+              description: Decimal number as text, e.g. "3.00"
+            admin_remarks:
+              type: string
+              nullable: true
+            registered_at:
+              type: string
+              format: date-time
+            user_id:
+              type: string
+              format: uuid
+            first_name:
+              type: string
+            last_name:
+              type: string
+            email:
+              type: string
+            phone_number:
+              type: string
+              nullable: true
+      timeline:
+        type: array
+        items:
+          type: object
+          required:
+            - log_id
+            - action
+            - timestamp
+            - user_id
+            - first_name
+            - last_name
+          properties:
+            log_id:
+              type: string
+              format: uuid
+            action:
+              type: string
+            timestamp:
+              type: string
+              format: date-time
+            user_id:
+              type: string
+              format: uuid
+              nullable: true
+            first_name:
+              type: string
+              nullable: true
+            last_name:
+              type: string
+              nullable: true
+  VolunteerEvent:
+    type: object
+    required:
+      - event_id
+      - title
+      - description
+      - category
+      - event_date
+      - start_time
+      - end_time
+      - location_name
+      - location_address
+      - google_maps_link
+      - contact_person_name
+      - contact_person_phone
+      - volunteers_needed
+      - max_volunteers
+      - registration_deadline
+      - status
+      - dynamic_status
+      - has_ended
+      - registration_open
+      - is_full
+      - can_withdraw
+      - current_registrations
+      - attendance_id
+      - user_registration_status
+      - check_in_time
+      - check_out_time
+      - hours_logged
+    properties:
+      event_id:
+        type: string
+        format: uuid
+      title:
+        type: string
+      description:
+        type: string
+        nullable: true
+      category:
+        type: string
+        enum:
+          - Teaching & Mentorship
+          - Tech & Development
+          - Media & Photography
+          - Content & Design
+          - Wall Painting
+          - Core & Planning
+          - Other
+      event_date:
+        type: string
+        format: date
+      start_time:
+        type: string
+      end_time:
+        type: string
+      location_name:
+        type: string
+      location_address:
+        type: string
+      google_maps_link:
+        type: string
+        nullable: true
+      contact_person_name:
+        type: string
+        nullable: true
+      contact_person_phone:
+        type: string
+        nullable: true
+      volunteers_needed:
+        type: integer
+      max_volunteers:
+        type: integer
+        nullable: true
+      registration_deadline:
+        type: string
+        format: date-time
+        nullable: true
+      status:
+        type: string
+        enum:
+          - published
+          - completed
+          - cancelled
+          - archived
+      dynamic_status:
+        type: string
+        enum:
+          - draft
+          - upcoming
+          - ongoing
+          - completed
+          - cancelled
+          - archived
+        description: Like status, but a published event is "upcoming" until it starts and "ongoing" until an admin completes it
+      has_ended:
+        type: boolean
+        description: The end time has passed; the event can be completed
+      registration_open:
+        type: boolean
+        description: Published, not started and before the registration deadline
+      is_full:
+        type: boolean
+        description: New sign-ups go to the waitlist
+      can_withdraw:
+        type: boolean
+      current_registrations:
+        type: integer
+      attendance_id:
+        type: string
+        format: uuid
+        nullable: true
+      user_registration_status:
+        type: string
+        enum:
+          - registered
+          - withdrawn
+          - present
+          - absent
+          - waitlisted
+        nullable: true
+      check_in_time:
+        type: string
+        format: date-time
+        nullable: true
+      check_out_time:
+        type: string
+        format: date-time
+        nullable: true
+      hours_logged:
+        type: string
+        nullable: true
+        description: Decimal number as text, e.g. "3.00"
+  PublicEvent:
+    type: object
+    required:
+      - event_id
+      - title
+      - category
+      - status
+      - event_date
+      - start_time
+      - end_time
+      - location_name
+      - volunteers_needed
+      - max_volunteers
+      - registration_deadline
+      - registration_open
+      - current_registered
+      - time_phase
+      - description
+      - location_address
+      - google_maps_link
+      - contact_person_name
+      - registration_status_message
+      - is_full
+    properties:
+      event_id:
+        type: string
+        format: uuid
+      title:
+        type: string
+      category:
+        type: string
+        enum:
+          - Teaching & Mentorship
+          - Tech & Development
+          - Media & Photography
+          - Content & Design
+          - Wall Painting
+          - Core & Planning
+          - Other
+      status:
+        type: string
+        enum:
+          - published
+          - completed
+          - archived
+      event_date:
+        type: string
+        format: date
+      start_time:
+        type: string
+      end_time:
+        type: string
+      location_name:
+        type: string
+      volunteers_needed:
+        type: integer
+      max_volunteers:
+        type: integer
+        nullable: true
+      registration_deadline:
+        type: string
+        format: date-time
+        nullable: true
+      registration_open:
+        type: boolean
+        description: Published, not started and before the registration deadline
+      current_registered:
+        type: integer
+      time_phase:
+        type: string
+        enum:
+          - upcoming
+          - ongoing
+          - completed
+          - archived
+        description: Like status, but a published event is "upcoming" or "ongoing"
+      description:
+        type: string
+        nullable: true
+      location_address:
+        type: string
+      google_maps_link:
+        type: string
+        nullable: true
+      contact_person_name:
+        type: string
+        nullable: true
+      registration_status_message:
+        type: string
+        description: Open, Full, Closed, or when registration closes
+      is_full:
+        type: boolean
+        description: New sign-ups go to the waitlist
+  PublicEventCard:
+    type: object
+    required:
+      - event_id
+      - title
+      - category
+      - status
+      - event_date
+      - start_time
+      - end_time
+      - location_name
+      - volunteers_needed
+      - max_volunteers
+      - registration_deadline
+      - registration_open
+      - current_registered
+      - time_phase
+      - registration_status_message
+      - is_full
+    properties:
+      event_id:
+        type: string
+        format: uuid
+      title:
+        type: string
+      category:
+        type: string
+        enum:
+          - Teaching & Mentorship
+          - Tech & Development
+          - Media & Photography
+          - Content & Design
+          - Wall Painting
+          - Core & Planning
+          - Other
+      status:
+        type: string
+        enum:
+          - published
+          - completed
+          - archived
+      event_date:
+        type: string
+        format: date
+      start_time:
+        type: string
+      end_time:
+        type: string
+      location_name:
+        type: string
+      volunteers_needed:
+        type: integer
+      max_volunteers:
+        type: integer
+        nullable: true
+      registration_deadline:
+        type: string
+        format: date-time
+        nullable: true
+      registration_open:
+        type: boolean
+        description: Published, not started and before the registration deadline
+      current_registered:
+        type: integer
+      time_phase:
+        type: string
+        enum:
+          - upcoming
+          - ongoing
+          - completed
+          - archived
+        description: Like status, but a published event is "upcoming" or "ongoing"
+      registration_status_message:
+        type: string
+        description: Open, Full, Closed, or when registration closes
+      is_full:
+        type: boolean
+        description: New sign-ups go to the waitlist
+  QrToken:
+    type: object
+    required:
+      - type
+      - token
+      - refreshIntervalMs
+    properties:
+      type:
+        type: string
+        enum:
+          - checkin
+          - checkout
+      token:
+        type: string
+      refreshIntervalMs:
+        type: integer
+  Attendance:
+    type: object
+    required:
+      - attendance_id
+      - event_id
+      - volunteer_id
+      - marked_by
+      - status
+      - check_in_time
+      - check_out_time
+      - hours_logged
+      - feedback
+      - admin_remarks
+      - created_at
+    properties:
+      attendance_id:
+        type: string
+        format: uuid
+      event_id:
+        type: string
+        format: uuid
+      volunteer_id:
+        type: string
+        format: uuid
+      marked_by:
+        type: string
+        format: uuid
+        nullable: true
+      status:
+        type: string
+        enum:
+          - registered
+          - withdrawn
+          - present
+          - absent
+          - waitlisted
+      check_in_time:
+        type: string
+        format: date-time
+        nullable: true
+      check_out_time:
+        type: string
+        format: date-time
+        nullable: true
+      hours_logged:
+        type: string
+        description: Decimal number as text, e.g. "3.00"
+      feedback:
+        type: string
+        nullable: true
+        description: Not used yet
+      admin_remarks:
+        type: string
+        nullable: true
+      created_at:
+        type: string
+        format: date-time
+  LeaderboardEntry:
+    type: object
+    required:
+      - first_name
+      - last_name_initial
+      - group_tag
+      - total_hours
+      - is_me
+    properties:
+      first_name:
+        type: string
+      last_name_initial:
+        type: string
+      group_tag:
+        type: string
+        nullable: true
+      total_hours:
+        type: string
+      is_me:
+        type: boolean
+        description: The signed-in volunteer
+  FeedEntry:
+    type: object
+    required:
+      - log_id
+      - action
+      - timestamp
+      - first_name
+      - last_name_initial
+      - event_title
+    properties:
+      log_id:
+        type: string
+        format: uuid
+      action:
+        type: string
+      timestamp:
+        type: string
+        format: date-time
+      first_name:
+        type: string
+        nullable: true
+      last_name_initial:
+        type: string
+        nullable: true
+      event_title:
+        type: string
+        nullable: true
+  Certificate:
+    type: object
+    required:
+      - certificate_id
+      - type
+      - hours_credited
+      - issued_at
+      - description
+      - revoked_at
+      - event_title
+      - event_date
+      - first_name
+      - last_name
+    properties:
+      certificate_id:
+        type: string
+        format: uuid
+      type:
+        type: string
+        enum:
+          - event
+          - task
+          - master
+      hours_credited:
+        type: string
+        description: Decimal number as text
+      issued_at:
+        type: string
+        format: date-time
+      description:
+        type: string
+        nullable: true
+      revoked_at:
+        type: string
+        format: date-time
+        nullable: true
+        description: Always null here; revoked certificates are not listed
+      event_title:
+        type: string
+        nullable: true
+      event_date:
+        type: string
+        format: date
+        nullable: true
+      first_name:
+        type: string
+      last_name:
+        type: string
+  CertificateDownload:
+    type: object
+    required:
+      - certificate_id
+      - type
+      - hours_credited
+      - issued_at
+      - description
+      - event_title
+      - event_date
+      - first_name
+      - last_name
+      - volunteer_name
+    properties:
+      certificate_id:
+        type: string
+        format: uuid
+      type:
+        type: string
+        enum:
+          - event
+          - task
+          - master
+      hours_credited:
+        type: string
+        description: Decimal number as text
+      issued_at:
+        type: string
+        format: date-time
+      description:
+        type: string
+        nullable: true
+      event_title:
+        type: string
+        nullable: true
+      event_date:
+        type: string
+        format: date
+        nullable: true
+      first_name:
+        type: string
+      last_name:
+        type: string
+      volunteer_name:
+        type: string
+  VerifiedCertificate:
+    type: object
+    required:
+      - certificate_id
+      - volunteer_name
+      - event
+      - certificate_type
+      - hours
+      - description
+      - issued_at
+    properties:
+      certificate_id:
+        type: string
+        format: uuid
+      volunteer_name:
+        type: string
+      event:
+        type: string
+        nullable: true
+      certificate_type:
+        type: string
+        enum:
+          - event
+          - task
+          - master
+      hours:
+        type: string
+      description:
+        type: string
+        nullable: true
+      issued_at:
+        type: string
+        format: date-time
+  Task:
+    type: object
+    required:
+      - task_id
+      - event_id
+      - created_by
+      - assigned_to
+      - title
+      - description
+      - deadline
+      - status
+      - is_public
+      - volunteer_remarks
+      - admin_remarks
+      - hours_awarded
+      - created_at
+      - updated_at
+    properties:
+      task_id:
+        type: string
+        format: uuid
+      event_id:
+        type: string
+        format: uuid
+        nullable: true
+      created_by:
+        type: string
+        format: uuid
+        nullable: true
+      assigned_to:
+        type: string
+        format: uuid
+      title:
+        type: string
+      description:
+        type: string
+        nullable: true
+      deadline:
+        type: string
+        format: date-time
+        nullable: true
+      status:
+        type: string
+        enum:
+          - assigned
+          - in_progress
+          - pending_verification
+          - completed
+          - cancelled
+      is_public:
+        type: boolean
+      volunteer_remarks:
+        type: string
+        nullable: true
+      admin_remarks:
+        type: string
+        nullable: true
+      hours_awarded:
+        type: string
+        description: Decimal number as text
+      created_at:
+        type: string
+        format: date-time
+      updated_at:
+        type: string
+        format: date-time
+  TaskListItem:
+    type: object
+    required:
+      - task_id
+      - event_id
+      - created_by
+      - assigned_to
+      - title
+      - description
+      - deadline
+      - status
+      - is_public
+      - volunteer_remarks
+      - admin_remarks
+      - hours_awarded
+      - created_at
+      - updated_at
+      - event_title
+      - creator_first
+      - creator_last
+      - creator_is_active
+      - assignee_first
+      - assignee_last
+    properties:
+      task_id:
+        type: string
+        format: uuid
+      event_id:
+        type: string
+        format: uuid
+        nullable: true
+      created_by:
+        type: string
+        format: uuid
+        nullable: true
+      assigned_to:
+        type: string
+        format: uuid
+      title:
+        type: string
+      description:
+        type: string
+        nullable: true
+      deadline:
+        type: string
+        format: date-time
+        nullable: true
+      status:
+        type: string
+        enum:
+          - assigned
+          - in_progress
+          - pending_verification
+          - completed
+          - cancelled
+      is_public:
+        type: boolean
+      volunteer_remarks:
+        type: string
+        nullable: true
+      admin_remarks:
+        type: string
+        nullable: true
+      hours_awarded:
+        type: string
+        description: Decimal number as text
+      created_at:
+        type: string
+        format: date-time
+      updated_at:
+        type: string
+        format: date-time
+      event_title:
+        type: string
+        nullable: true
+      creator_first:
+        type: string
+        nullable: true
+      creator_last:
+        type: string
+        nullable: true
+      creator_is_active:
+        type: boolean
+        nullable: true
+      assignee_first:
+        type: string
+      assignee_last:
+        type: string
+  TaskDetails:
+    type: object
+    required:
+      - task_id
+      - event_id
+      - created_by
+      - assigned_to
+      - title
+      - description
+      - deadline
+      - status
+      - is_public
+      - volunteer_remarks
+      - admin_remarks
+      - hours_awarded
+      - created_at
+      - updated_at
+      - event_title
+      - creator_first
+      - creator_last
+      - creator_is_active
+      - assignee_first
+      - assignee_last
+      - timeline
+    properties:
+      task_id:
+        type: string
+        format: uuid
+      event_id:
+        type: string
+        format: uuid
+        nullable: true
+      created_by:
+        type: string
+        format: uuid
+        nullable: true
+      assigned_to:
+        type: string
+        format: uuid
+      title:
+        type: string
+      description:
+        type: string
+        nullable: true
+      deadline:
+        type: string
+        format: date-time
+        nullable: true
+      status:
+        type: string
+        enum:
+          - assigned
+          - in_progress
+          - pending_verification
+          - completed
+          - cancelled
+      is_public:
+        type: boolean
+      volunteer_remarks:
+        type: string
+        nullable: true
+      admin_remarks:
+        type: string
+        nullable: true
+      hours_awarded:
+        type: string
+        description: Decimal number as text
+      created_at:
+        type: string
+        format: date-time
+      updated_at:
+        type: string
+        format: date-time
+      event_title:
+        type: string
+        nullable: true
+      creator_first:
+        type: string
+        nullable: true
+      creator_last:
+        type: string
+        nullable: true
+      creator_is_active:
+        type: boolean
+        nullable: true
+      assignee_first:
+        type: string
+      assignee_last:
+        type: string
+      timeline:
+        type: array
+        items:
+          type: object
+          required:
+            - action
+            - timestamp
+            - first_name
+            - last_name
+          properties:
+            action:
+              type: string
+            timestamp:
+              type: string
+              format: date-time
+            first_name:
+              type: string
+              nullable: true
+            last_name:
+              type: string
+              nullable: true
+  AdminTaskDetails:
+    type: object
+    required:
+      - task_id
+      - event_id
+      - created_by
+      - assigned_to
+      - title
+      - description
+      - deadline
+      - status
+      - is_public
+      - volunteer_remarks
+      - admin_remarks
+      - hours_awarded
+      - created_at
+      - updated_at
+      - event_title
+      - creator_first
+      - creator_last
+      - creator_is_active
+      - assignee_first
+      - assignee_last
+      - can_manage
+      - timeline
+    properties:
+      task_id:
+        type: string
+        format: uuid
+      event_id:
+        type: string
+        format: uuid
+      created_by:
+        type: string
+        format: uuid
+        nullable: true
+      assigned_to:
+        type: string
+        format: uuid
+      title:
+        type: string
+      description:
+        type: string
+        nullable: true
+      deadline:
+        type: string
+        format: date-time
+        nullable: true
+      status:
+        type: string
+        enum:
+          - assigned
+          - in_progress
+          - pending_verification
+          - completed
+          - cancelled
+      is_public:
+        type: boolean
+      volunteer_remarks:
+        type: string
+        nullable: true
+      admin_remarks:
+        type: string
+        nullable: true
+      hours_awarded:
+        type: string
+        description: Decimal number as text
+      created_at:
+        type: string
+        format: date-time
+      updated_at:
+        type: string
+        format: date-time
+      event_title:
+        type: string
+        nullable: true
+      creator_first:
+        type: string
+        nullable: true
+      creator_last:
+        type: string
+        nullable: true
+      creator_is_active:
+        type: boolean
+        nullable: true
+      assignee_first:
+        type: string
+      assignee_last:
+        type: string
+      can_manage:
+        type: boolean
+        description: This admin may edit the task
+      timeline:
+        type: array
+        items:
+          type: object
+          required:
+            - action
+            - timestamp
+            - first_name
+            - last_name
+          properties:
+            action:
+              type: string
+            timestamp:
+              type: string
+              format: date-time
+            first_name:
+              type: string
+              nullable: true
+            last_name:
+              type: string
+              nullable: true
+  VolunteerListItem:
+    type: object
+    required:
+      - user_id
+      - role
+      - first_name
+      - last_name
+      - email
+      - phone_number
+      - city
+      - created_at
+      - is_active
+      - total_hours_served
+    properties:
+      user_id:
+        type: string
+        format: uuid
+      role:
+        type: string
+        enum:
+          - volunteer
+      first_name:
+        type: string
+      last_name:
+        type: string
+      email:
+        type: string
+      phone_number:
+        type: string
+        nullable: true
+      city:
+        type: string
+        nullable: true
+      created_at:
+        type: string
+        format: date-time
+      is_active:
+        type: boolean
+      total_hours_served:
+        type: string
+  VolunteerDetails:
+    type: object
+    required:
+      - user_id
+      - role
+      - is_active
+      - first_name
+      - last_name
+      - email
+      - phone_number
+      - date_of_birth
+      - gender
+      - blood_group
+      - residential_address
+      - city
+      - state
+      - pincode
+      - emergency_contact_name
+      - emergency_contact_relation
+      - emergency_contact_number
+      - medical_conditions
+      - education_level
+      - college_name
+      - profession
+      - skills
+      - languages_spoken
+      - interested_activities
+      - created_at
+      - total_hours_served
+      - total_activities_count
+      - is_restricted
+      - attendance_history
+    properties:
+      user_id:
+        type: string
+        format: uuid
+      role:
+        type: string
+        enum:
+          - volunteer
+      is_active:
+        type: boolean
+      first_name:
+        type: string
+      last_name:
+        type: string
+      email:
+        type: string
+      phone_number:
+        type: string
+        nullable: true
+      date_of_birth:
+        type: string
+        format: date
+        nullable: true
+      gender:
+        type: string
+        nullable: true
+      blood_group:
+        type: string
+        enum:
+          - A+
+          - A-
+          - B+
+          - B-
+          - AB+
+          - AB-
+          - O+
+          - O-
+        nullable: true
+      residential_address:
+        type: string
+        nullable: true
+      city:
+        type: string
+        nullable: true
+      state:
+        type: string
+        nullable: true
+      pincode:
+        type: string
+        nullable: true
+      emergency_contact_name:
+        type: string
+        nullable: true
+      emergency_contact_relation:
+        type: string
+        nullable: true
+      emergency_contact_number:
+        type: string
+        nullable: true
+      medical_conditions:
+        type: string
+        nullable: true
+      education_level:
+        type: string
+        nullable: true
+      college_name:
+        type: string
+        nullable: true
+      profession:
+        type: string
+        nullable: true
+      skills:
+        type: array
+        items:
+          type: string
+        nullable: true
+      languages_spoken:
+        type: array
+        items:
+          type: string
+        nullable: true
+      interested_activities:
+        type: array
+        items:
+          type: string
+        nullable: true
+      created_at:
+        type: string
+        format: date-time
+      total_hours_served:
+        type: string
+      total_activities_count:
+        type: string
+      is_restricted:
+        type: boolean
+        description: Private fields are hidden because the admin is a coordinator
+      attendance_history:
+        type: array
+        items:
+          type: object
+          required:
+            - attendance_id
+            - status
+            - hours_logged
+            - check_in_time
+            - check_out_time
+            - admin_remarks
+            - event_id
+            - title
+            - event_date
+            - event_status
+            - event_is_deleted
+          properties:
+            attendance_id:
+              type: string
+              format: uuid
+            status:
+              type: string
+              enum:
+                - registered
+                - withdrawn
+                - present
+                - absent
+                - waitlisted
+            hours_logged:
+              type: string
+              description: Decimal number as text, e.g. "3.00"
+            check_in_time:
+              type: string
+              format: date-time
+              nullable: true
+            check_out_time:
+              type: string
+              format: date-time
+              nullable: true
+            admin_remarks:
+              type: string
+              nullable: true
+            event_id:
+              type: string
+              format: uuid
+            title:
+              type: string
+            event_date:
+              type: string
+              format: date
+            event_status:
+              type: string
+              enum:
+                - draft
+                - published
+                - completed
+                - cancelled
+                - archived
+            event_is_deleted:
+              type: boolean
+  AdminContact:
+    type: object
+    required:
+      - user_id
+      - first_name
+      - last_name
+      - role
+    properties:
+      user_id:
+        type: string
+        format: uuid
+      first_name:
+        type: string
+      last_name:
+        type: string
+      role:
+        type: string
+        enum:
+          - admin
+          - volunteer
+  AdminDashboard:
+    type: object
+    required:
+      - overview
+      - topVolunteers
+      - upcomingEvents
+      - recentActivity
+    properties:
+      overview:
+        type: object
+        required:
+          - total_active_volunteers
+          - new_volunteers_this_month
+          - total_seva_hours
+          - total_completed_events
+          - upcoming_published_events
+          - events_awaiting_completion
+          - action_required_drafts
+        properties:
+          total_active_volunteers:
+            type: integer
+          new_volunteers_this_month:
+            type: integer
+          total_seva_hours:
+            type: string
+          total_completed_events:
+            type: integer
+          upcoming_published_events:
+            type: integer
+          events_awaiting_completion:
+            type: integer
+          action_required_drafts:
+            type: integer
+      topVolunteers:
+        type: array
+        items:
+          type: object
+          required:
+            - user_id
+            - first_name
+            - last_name
+            - total_hours_logged
+            - total_activities_attended
+          properties:
+            user_id:
+              type: string
+              format: uuid
+            first_name:
+              type: string
+            last_name:
+              type: string
+            total_hours_logged:
+              type: string
+              description: Decimal number as text
+            total_activities_attended:
+              type: string
+              description: Events with hours plus completed tasks
+      upcomingEvents:
+        type: array
+        items:
+          type: object
+          required:
+            - event_id
+            - title
+            - event_date
+            - start_time
+            - volunteers_needed
+            - current_registered_count
+          properties:
+            event_id:
+              type: string
+              format: uuid
+            title:
+              type: string
+            event_date:
+              type: string
+              format: date
+            start_time:
+              type: string
+            volunteers_needed:
+              type: integer
+            current_registered_count:
+              type: integer
+      recentActivity:
+        type: array
+        items:
+          type: object
+          required:
+            - log_id
+            - timestamp
+            - actor_first_name
+            - actor_last_name
+            - event_title
+            - action
+          properties:
+            log_id:
+              type: string
+              format: uuid
+            timestamp:
+              type: string
+              format: date-time
+            actor_first_name:
+              type: string
+              nullable: true
+            actor_last_name:
+              type: string
+              nullable: true
+            event_title:
+              type: string
+              nullable: true
+            action:
+              type: string
+  ImpactStats:
+    type: object
+    required:
+      - overview
+      - events
+      - tasks
+      - certificates_and_recognition
+      - impact_by_category
+      - volunteer_rank_distribution
+    properties:
+      overview:
+        type: object
+        required:
+          - total_seva_hours_logged
+          - event_hours_logged
+          - task_hours_logged
+          - total_registered_volunteers
+          - active_volunteers_count
+          - volunteer_engagement_rate_percent
+          - total_activities_completed
+          - total_certificates_issued
+        properties:
+          total_seva_hours_logged:
+            type: number
+          event_hours_logged:
+            type: number
+          task_hours_logged:
+            type: number
+          total_registered_volunteers:
+            type: integer
+          active_volunteers_count:
+            type: integer
+          volunteer_engagement_rate_percent:
+            type: integer
+          total_activities_completed:
+            type: integer
+          total_certificates_issued:
+            type: integer
+      events:
+        type: object
+        required:
+          - total_events_conducted
+          - total_events_scheduled
+          - active_published_events
+          - total_volunteer_attendances
+          - total_event_registrations
+        properties:
+          total_events_conducted:
+            type: integer
+          total_events_scheduled:
+            type: integer
+          active_published_events:
+            type: integer
+          total_volunteer_attendances:
+            type: integer
+          total_event_registrations:
+            type: integer
+      tasks:
+        type: object
+        required:
+          - total_tasks_completed
+          - total_tasks_assigned
+          - task_completion_rate_percent
+        properties:
+          total_tasks_completed:
+            type: integer
+          total_tasks_assigned:
+            type: integer
+          task_completion_rate_percent:
+            type: integer
+      certificates_and_recognition:
+        type: object
+        required:
+          - total_certificates_awarded
+          - master_certificates_60hr_milestone
+          - event_certificates
+          - task_certificates
+          - total_badges_earned_by_volunteers
+        properties:
+          total_certificates_awarded:
+            type: integer
+          master_certificates_60hr_milestone:
+            type: integer
+          event_certificates:
+            type: integer
+          task_certificates:
+            type: integer
+          total_badges_earned_by_volunteers:
+            type: integer
+      impact_by_category:
+        type: array
+        items:
+          type: object
+          required:
+            - category
+            - events_count
+            - hours_logged
+            - volunteer_participations
+          properties:
+            category:
+              type: string
+              enum:
+                - Teaching & Mentorship
+                - Tech & Development
+                - Media & Photography
+                - Content & Design
+                - Wall Painting
+                - Core & Planning
+                - Other
+            events_count:
+              type: integer
+            hours_logged:
+              type: number
+              description: Decimal number as text, e.g. "3.00"
+            volunteer_participations:
+              type: integer
+      volunteer_rank_distribution:
+        type: array
+        items:
+          type: object
+          required:
+            - rank_name
+            - min_hours
+            - color_hex
+            - icon_name
+            - volunteer_count
+          properties:
+            rank_name:
+              type: string
+            min_hours:
+              type: number
+            color_hex:
+              type: string
+            icon_name:
+              type: string
+            volunteer_count:
+              type: integer

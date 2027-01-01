@@ -9,7 +9,6 @@ const { pool } = require('./config/database');
 const { loadOpenApi } = require('./config/openapi');
 const { notFoundHandler, errorHandler } = require('./middlewares/errorHandler');
 
-const GALLERY_UPLOAD = /^\/api\/admin\/gallery\/?$/i;
 const READY_TIMEOUT_MS = 3_000;
 
 const app = express();
@@ -25,8 +24,7 @@ if (env.nodeEnv !== 'test') {
     app.use(morgan(':remote-addr :method :safe-url :status :response-time ms'));
 }
 
-const parseJson = express.json({ limit: '100kb' });
-app.use((req, res, next) => (GALLERY_UPLOAD.test(req.path) ? next() : parseJson(req, res, next)));
+app.use(express.json({ limit: '100kb' }));
 
 // Health: "health" = the process runs, "ready" = it can also reach the database.
 app.get(['/api/health', '/health'], (_req, res) => res.json({ status: 'UP', timestamp: new Date() }));

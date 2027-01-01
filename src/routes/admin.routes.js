@@ -10,8 +10,6 @@ const volunteers = require('../modules/volunteers/volunteers.controller');
 const volunteersSchema = require('../modules/volunteers/volunteers.schema');
 const tasks = require('../modules/tasks/tasks.controller');
 const tasksSchema = require('../modules/tasks/tasks.schema');
-const gallery = require('../modules/gallery/gallery.controller');
-const gallerySchema = require('../modules/gallery/gallery.schema');
 
 const router = express.Router();
 router.use(authenticate, requireRole('admin'));
@@ -57,9 +55,5 @@ router.put('/tasks/:id', validate({ params: tasksSchema.idParams, body: tasksSch
 router.delete('/tasks/:id', taskId, tasks.remove);
 router.patch('/tasks/:id/status', validate({ params: tasksSchema.idParams, body: tasksSchema.changeStatus }), tasks.changeStatus);
 router.patch('/tasks/:id/progress', validate({ params: tasksSchema.idParams, body: tasksSchema.progress }), tasks.updateProgress);
-
-// Gallery (images arrive as base64, so this route accepts larger bodies)
-router.post('/gallery', express.json({ limit: '3mb' }), validate({ body: gallerySchema.create }), gallery.create);
-router.delete('/gallery/:id', validate({ params: gallerySchema.idParams }), gallery.remove);
 
 module.exports = router;

@@ -2,7 +2,7 @@
 /**
  * Create an admin, or reset the password of an existing one.
  *   ADMIN_EMAIL=... ADMIN_PASSWORD=... [ADMIN_FIRST_NAME=...] [ADMIN_LAST_NAME=...] [ADMIN_LEVEL=full|coordinator] npm run admin:create
- * Coordinators run events, tasks and the gallery, but see no health or personal details
+ * Coordinators run events and tasks, but see no health or personal details
  * and cannot change accounts. New admins are full admins unless ADMIN_LEVEL says otherwise.
  */
 const { Client } = require('pg');

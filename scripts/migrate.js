@@ -9,7 +9,6 @@ const HELP = `Usage: node scripts/migrate.js <command>
   up [n]             apply all pending migrations, or only the next n
   down [n]           revert the last migration, or the last n
   status             list migrations and whether they are applied
-  baseline <number>  mark migrations up to <number> as applied without running them
   reset --force      revert everything and apply it again (DELETES ALL DATA)
   create <name>      create empty up and down files for a new migration`;
 
@@ -54,9 +53,6 @@ async function main([command, ...rest]) {
             return withMigrator(async (m) => {
                 for (const { id, appliedAt } of await m.status()) console.log(`${appliedAt ? 'applied' : 'pending'}  ${id}  ${appliedAt?.toISOString() || ''}`);
             });
-        case 'baseline':
-            if (!argument) throw new Error('Give the last migration the database already contains, for example: baseline 2');
-            return withMigrator((m) => m.baseline(positiveInteger(argument)));
         case 'reset':
             if (argument !== '--force') throw new Error('This deletes all data. Add --force if you are sure.');
             return withMigrator(async (m) => {

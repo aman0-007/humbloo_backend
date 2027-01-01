@@ -22,7 +22,7 @@ for (const [routePath, methods] of Object.entries(swaggerSpec.paths || {})) {
         const responses = [];
         if (def.responses) {
             for (const [code, r] of Object.entries(def.responses)) {
-                responses.push({ code, desc: r.description || '' });
+                responses.push({ code, desc: r.description || '', schema: r.content?.['application/json']?.schema });
             }
         }
         endpoints.push({
@@ -51,6 +51,14 @@ function formatMeta(schema) {
     if (schema.maxItems !== undefined) bits.push(`maxItems: \`${schema.maxItems}\``);
     if (schema.enum) bits.push(`Allowed: \`${schema.enum.join('`, `')}\``);
     return bits.length ? ` [${bits.join(', ')}]` : '';
+}
+
+/** "one Event" or "list of Event", linked to section 7. */
+function returnedData(schema) {
+    const data = schema?.properties?.data;
+    if (!data) return '';
+    const name = formatType(data.items || data.allOf?.[0] || data);
+    return `${data.type === 'array' ? 'list of ' : ''}[${name}](#${name.toLowerCase()})${data.nullable ? ' or `null`' : ''}`;
 }
 
 function formatType(schema) {
@@ -100,6 +108,7 @@ let md = `# Chembur Samithi Seva – Complete Backend API Reference
 4. [Volunteer Portal Endpoints (Role: volunteer)](#4-volunteer-portal-endpoints-role-volunteer) (${volunteerCount} endpoints)
 5. [Admin Management Endpoints (Role: admin)](#5-admin-management-endpoints-role-admin) (${adminCount} endpoints)
 6. [Response Codes & Standard Error Matrix](#6-response-codes--standard-error-matrix)
+7. [Returned Objects](#7-returned-objects)
 
 ---
 
@@ -110,7 +119,7 @@ let md = `# Chembur Samithi Seva – Complete Backend API Reference
 - **Interactive Swagger UI**: \`/api/api-docs\` (also mounted at \`/api-docs\`; \`/\` and \`/api\` redirect to \`/api/api-docs\`)
 - **OpenAPI Specification**: \`/api/openapi.json\`
 - **Health / Readiness**: \`GET /api/health\` (\`/health\`), \`GET /api/ready\` (\`/ready\`)
-- **Default JSON body limit**: \`100kb\` (\`3mb\` on \`POST /api/admin/gallery\`)
+- **Default JSON body limit**: \`100kb\`
 
 ### 1.2 Authentication (Bearer Token or Session Cookie)
 Protected endpoints accept either:
@@ -127,7 +136,7 @@ Protected endpoints accept either:
   "data": { ... }
 }
 \`\`\`
-Exceptions: \`GET /api/volunteer/events\` adds top-level \`count\`; certificate verification/download add top-level \`status: "Valid"\`; \`GET /api/public/gallery/{id}/image\` returns raw image bytes.
+Exceptions: \`GET /api/volunteer/events\` adds top-level \`count\`; certificate verification/download add top-level \`status: "Valid"\`.
 
 #### Standard Error Response (\`400\`, \`401\`, \`403\`, \`404\`, \`409\`, \`410\`, \`413\`, \`415\`, \`429\`, \`500\`, \`503\`)
 \`\`\`json
@@ -211,7 +220,10 @@ sections.forEach((sec) => {
         }
 
         md += `- **Expected HTTP Status Codes**:\n`;
-        for (const r of e.responses) md += `  - **\`${r.code}\`**: ${r.desc}\n`;
+        for (const r of e.responses) {
+            const data = Number(r.code) < 300 ? returnedData(r.schema) : '';
+            md += `  - **\`${r.code}\`**: ${r.desc}${data && ` — \`data\`: ${data}`}\n`;
+        }
         md += `\n---\n\n`;
     }
 });
@@ -221,19 +233,31 @@ md += `## 6. Response Codes & Standard Error Matrix
 | HTTP Status Code | Meaning | Typical Trigger | Recommended Frontend Behavior |
 | :--- | :--- | :--- | :--- |
 | **\`200 OK\`** | Success | Request succeeded and returned requested data (including event registration/waitlisting). | Render components or update state with \`data\`. |
-| **\`201 Created\`** | Created | New account, event, task, or gallery post created. | Save returned record/session and navigate to the target screen. |
+| **\`201 Created\`** | Created | New account, event or task created. | Save returned record/session and navigate to the target screen. |
 | **\`400 Bad Request\`** | Validation / Rule Failure | Missing/invalid fields, invalid UUID, deadline passed, invalid status transition, bad/expired QR code. | Display validation message from \`response.data.message\` (and \`errors\` if present). |
 | **\`401 Unauthorized\`** | Authentication Error | Missing/invalid/expired/revoked session token or invalid login credentials. | Sign out (clear cookie via \`POST /api/auth/logout\` and drop any Bearer token) and redirect to \`/login\`. |
 | **\`403 Forbidden\`** | Authorization / CSRF Error | Role mismatch, \`FULL_ADMIN_REQUIRED\`, \`EMAIL_NOT_VERIFIED\`, \`ORIGIN_REJECTED\`, or managing a task created by another active admin. | Show access denied / verification / origin error notice. |
 | **\`404 Not Found\`** | Resource Missing | Event, volunteer, task, certificate, or private task unavailable. | Render 404 empty state. |
 | **\`409 Conflict\`** | Conflict / Duplicate | Email address or phone number is already registered (active or deactivated). | Prompt user to log in, restore account, or use another contact value. |
 | **\`410 Gone\`** | Revoked | Certificate existed previously but has been revoked (\`CERTIFICATE_REVOKED\`). | Show revoked certificate warning. |
-| **\`413 Payload Too Large\`** | Body Too Large | Request body exceeds \`100kb\` (or \`3mb\` for gallery upload). | Ask user to send a smaller payload/image. |
+| **\`413 Payload Too Large\`** | Body Too Large | Request body exceeds \`100kb\`. | Ask user to send a smaller payload. |
 | **\`415 Unsupported Media Type\`** | Unsupported Encoding | Request Content-Encoding is unsupported. | Send standard uncompressed or supported encoding. |
 | **\`429 Too Many Requests\`** | Rate Limited | Too many login, signup, reset, verification, or public requests (\`RATE_LIMITED\`). | Ask user to wait before retrying. |
 | **\`500 Internal Error\`** | Server Exception | Uncaught server or database error. | Show generic retry error message. |
 | **\`503 Unavailable\`** | Maintenance / Timeout | Database unavailable, overloaded, timed out, or transaction conflict. | Prompt user to retry shortly. |
 `;
+
+md += `
+---
+
+## 7. Returned Objects
+
+Fields of the objects in \`data\`. "Nullable" fields are always present but can be \`null\`.
+
+`;
+for (const [name, schema] of Object.entries(swaggerSpec.components.schemas)) {
+    md += `### ${name}\n\n${formatSchema(schema, '')}\n\n`;
+}
 
 fs.writeFileSync(path.join(__dirname, '../API_DOCUMENTATION.md'), md, 'utf8');
 console.log('API_DOCUMENTATION.md created successfully. Total characters:', md.length);

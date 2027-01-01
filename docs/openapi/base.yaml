@@ -5,14 +5,27 @@ info:
   description: >-
     API of the Volunteer Management System. Most answers use the envelope
     { success, message?, data?, pagination? } (exceptions: GET /api/volunteer/events adds count,
-    public certificate verify/download add status: "Valid", and GET /api/public/gallery/{id}/image
-    returns binary image bytes). Errors use { success: false, code, message, errors? } and may
+    public certificate verify/download add status: "Valid"). Errors use { success: false, code, message, errors? } and may
     include global 400 INVALID_JSON, 403 ORIGIN_REJECTED (on cookie-authenticated writes),
-    413 PAYLOAD_TOO_LARGE (100kb default, 3mb on gallery upload), 415 UNSUPPORTED_MEDIA_TYPE,
+    413 PAYLOAD_TOO_LARGE (100kb), 415 UNSUPPORTED_MEDIA_TYPE,
     429 RATE_LIMITED, and 503 SERVICE_UNAVAILABLE. Operational endpoints live at GET /api/health,
     GET /health, GET /api/ready, GET /ready, GET /api/openapi.json, GET /api/api-docs, and GET /api-docs.
     Timestamp inputs without an offset are interpreted as India time (Asia/Kolkata); DATE outputs are
     YYYY-MM-DD strings, TIME outputs are HH:MM:SS, and TIMESTAMPTZ outputs are UTC ISO-8601.
+
+
+    **Life of an event.** draft -> published -> completed -> archived, or cancelled from draft/published.
+    Publishing makes the event public and opens registration until the deadline, or the start when there is none.
+    A full event puts people on a waitlist; the first one moves up when a place becomes free, until the event starts.
+    Check-in is possible from 30 minutes before the start until the end, check-out from the start until 2 hours after the end.
+    An admin completes the event after its end.
+
+
+    **Hours, badges, certificates.** Hours are rounded to half hours and count, with the badges they earn, from check-out.
+    On completion, open check-ins are closed at the end time, everybody who did not come is marked absent, and each
+    volunteer who was present with hours gets an event certificate. Task certificates come with the completion of a task.
+    The master certificate comes with 60 hours. Corrections by an admin update or take back hours, badges and certificates.
+    Deleting a completed event hides it but takes nothing away; an event deleted before completion gives no hours.
 servers:
   - url: /
     description: This server

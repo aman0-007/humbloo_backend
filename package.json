@@ -13,7 +13,6 @@
     "db:up": "node scripts/migrate.js up",
     "db:down": "node scripts/migrate.js down",
     "db:status": "node scripts/migrate.js status",
-    "db:baseline": "node scripts/migrate.js baseline",
     "db:reset": "node scripts/migrate.js reset",
     "db:create": "node scripts/migrate.js create",
     "db:seed": "node scripts/seedDemo.js",

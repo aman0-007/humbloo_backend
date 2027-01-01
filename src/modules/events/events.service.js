@@ -37,7 +37,12 @@ const update = (eventId, changes, adminId) =>
         const merged = { ...current, ...defined };
         const scheduleChanged =
             merged.event_date !== current.event_date || merged.start_time.slice(0, 5) !== current.start_time.slice(0, 5);
-        rules.assertValidEvent(merged, { mustBeInFuture: scheduleChanged, now: current.db_now });
+        const deadlineChanged = defined.registration_deadline != null
+            && defined.registration_deadline.getTime() !== current.registration_deadline?.getTime();
+        rules.assertValidEvent(merged, { mustBeInFuture: scheduleChanged, deadlineChanged, now: current.db_now });
+        if (scheduleChanged && (await attendance.hasPresent(client, eventId))) {
+            throw badRequest('The start cannot be changed any more because volunteers have already checked in.');
+        }
         const registered = await repository.countRegistered(client, eventId);
         if (merged.max_volunteers != null && merged.max_volunteers < registered) {
             throw badRequest(`Maximum volunteers cannot be lower than the ${registered} already registered.`);
@@ -74,6 +79,7 @@ const publish = transition({
     from: ['draft'], to: 'published', error: 'Only Draft events can be published.', action: ACTIONS.published,
     before: async (_client, event) => {
         if (event.db_now >= event.starts_at) throw badRequest('This event has already started. Change its date before publishing.');
+        rules.assertDeadlineAhead(event, event.db_now);
         return { registration_open: true };
     },
 });
@@ -82,6 +88,7 @@ const complete = transition({
     from: ['published'], to: 'completed', error: 'Only published events can be completed.', action: ACTIONS.completed,
     before: async (client, event) => {
         if (event.db_now < event.ends_at) throw badRequest('The event cannot be completed before its scheduled end time.');
+        await attendance.lockAwards(client, event.event_id);
         await attendance.setStatusForEvent(client, event.event_id, ['registered'], 'absent');
         await attendance.setStatusForEvent(client, event.event_id, ['waitlisted'], 'withdrawn');
         await attendance.checkOutRemaining(client, event.event_id, event.ends_at);
@@ -92,6 +99,7 @@ const complete = transition({
 const cancel = transition({
     from: ['draft', 'published'], to: 'cancelled', error: 'Only Draft or Published events can be cancelled.', action: ACTIONS.cancelled,
     before: async (client, event) => {
+        await attendance.lockAwards(client, event.event_id);
         await attendance.setStatusForEvent(client, event.event_id, ['registered', 'waitlisted', 'absent'], 'withdrawn');
         await attendance.checkOutRemaining(client, event.event_id, new Date(Math.min(event.db_now.getTime(), event.ends_at.getTime())));
         return { registration_open: false };
@@ -102,11 +110,12 @@ const archive = transition({
     from: ['completed', 'cancelled'], to: 'archived', error: 'Only completed or cancelled events can be archived.', action: ACTIONS.archived,
 });
 
-/** Soft delete: the row stays for history and certificates. */
+/** Soft delete: the row stays. Hours, badges and certificates of a completed event stay valid; other events stop counting. */
 const remove = (eventId, adminId) =>
     withTransaction(async (client) => {
         const event = await repository.lock(client, eventId);
         if (!event) throw notFound('Event not found or already deleted.');
+        await attendance.lockAwards(client, eventId);
         const isOpen = ['draft', 'published'].includes(event.status);
         if (isOpen) {
             await attendance.setStatusForEvent(client, eventId, ['registered', 'waitlisted', 'absent'], 'withdrawn');

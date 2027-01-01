@@ -27,7 +27,7 @@ Docker runs all three automatically in order before starting the API.
 ### `users`
 Stores all admins and volunteers.
 * **Primary Key:** `user_id` (UUID)
-* **Account Fields:** `role`, `admin_level` (`'full'` | `'coordinator'`, `chk_admin_level`), `token_version`, `email_verified_at`, `first_name`, `last_name`, `email` (unique, plus case-insensitive unique index `idx_users_email_lower_unique`), `password_hash`, `phone_number` (unique, plus digit-normalized unique index `idx_users_phone_digits_unique`)
+* **Account Fields:** `role`, `admin_level` (`'full'` | `'coordinator'`, `chk_admin_level`), `token_version`, `email_verified_at`, `first_name`, `last_name`, `email` (unique regardless of case, `idx_users_email_lower_unique`), `password_hash`, `phone_number` (unique by its digits, `idx_users_phone_digits_unique`)
 * **Demographics & Contact:** `date_of_birth`, `gender`, `blood_group`, `residential_address`, `city` (default `'Mumbai'`), `state` (default `'Maharashtra'`), `pincode`, `emergency_contact_name`, `emergency_contact_relation`, `emergency_contact_number`, `medical_conditions`
 * **Details:** `education_level`, `college_name`, `profession` (`chk_college_or_profession` requires at least one)
 * **Arrays:** `skills`, `languages_spoken`, `interested_activities`
@@ -53,11 +53,6 @@ Links volunteers to events.
 Audit log for event actions and badge awards.
 * **Primary Key:** `log_id` (UUID)
 * **Fields:** `event_id` (nullable for badges earned on standalone tasks), `user_id` (`ON DELETE SET NULL`), `action`, `timestamp`
-
-### `gallery_posts`
-Public gallery entries. Images (JPEG/PNG/WebP, up to 2 MB enforced by app validation) are stored as `BYTEA`.
-* **Primary Key:** `post_id` (UUID)
-* **Fields:** `title` (`VARCHAR(150)`), `category` (`VARCHAR(60)`), `description`, `people_reached` (`>= 0`), `image_type` (CHECK `image/jpeg|image/png|image/webp`), `image_data` (`BYTEA`), `created_by` (`-> users`, `ON DELETE SET NULL`), `created_at`
 
 ### `schema_migrations`
 Created and managed by the migration runner (`src/config/migrations.js`), not by a migration file: `version` (PK), `name`, `checksum`, `applied_at`.
@@ -105,27 +100,25 @@ Composite PK `(user_id, badge_id)` with `awarded_at`.
 
 ## 5. Views
 
-1. **`volunteer_totals`**: excludes soft-deleted events from attendance totals and filters `u.role = 'volunteer'`. Computes `total_activities_attended`, `total_hours_logged`, `current_rank`, `current_rank_icon`, `current_rank_color`, and `next_rank_hours` using `LATERAL` joins against `ranks` (no badge JSON aggregation). Used by leaderboards, volunteer lists/details, rank distribution, and top volunteers.
-2. **`volunteer_dashboard_stats`**: builds on `volunteer_totals` and adds aggregated `earned_badges` JSON for the volunteer dashboard.
+1. **`credited_activities`**: the single definition of what counts towards hours, ranks, badges and the master certificate. One row per attendance (`present`, `hours_logged > 0`, event not deleted or already completed) and per completed task that was not deleted: `user_id`, `source` (`event` | `task`), `event_id`, `category`, `hours`.
+2. **`volunteer_totals`**: sums `credited_activities` per volunteer. Computes `total_activities_attended`, `total_hours_logged`, `current_rank`, `current_rank_icon`, `current_rank_color`, and `next_rank_hours` using `LATERAL` joins against `ranks` (no badge JSON aggregation). Used by leaderboards, volunteer lists/details, rank distribution, and top volunteers.
+3. **`volunteer_dashboard_stats`**: builds on `volunteer_totals` and adds aggregated `earned_badges` JSON for the volunteer dashboard.
 
 ---
 
 ## 6. Functions & Triggers
 
-Helper functions: `html_escape(TEXT)`, `certificate_text(...)`, `sync_event_certificates(event_id, user_id)`, `sync_master_certificate(user_id)` (advisory lock per user, excludes soft-deleted events). All three certificate types preserve `issued_at` while active and refresh `issued_at` only when re-issuing after revocation.
+Helper functions: `html_escape(TEXT)`, `certificate_text(...)`, `sync_event_certificates(event_id, user_id)`, `sync_master_certificate(user_id)`, `sync_badges(user_id, event_id)`, `sync_volunteer_awards(user_id, event_id)` (master certificate and badges, one transaction at a time per volunteer), `lock_event_awards(event_id)` (locks all volunteers of an event in a fixed order; call it before changing many attendance rows). All three certificate types preserve `issued_at` while active and refresh `issued_at` only when re-issuing after revocation.
 
 | Event / Change | Trigger | Effect |
 | :--- | :--- | :--- |
 | `users` / `events` / `tasks` update | `set_timestamp_users`, `set_timestamp_events`, `set_timestamp_tasks` | Updates `updated_at` |
 | `attendance` insert or time update | `trigger_calculate_hours` (`BEFORE`) | Calculates `hours_logged` rounded to 0.5h (skipped when `sevalog.manual_hours = 'on'`) |
 | `events` status insert/update | `trigger_event_completed_at` (`BEFORE`) | Sets `completed_at` once when transitioning to `completed` |
-| `events` status becomes `completed` | `trigger_event_certificates` | Issues/updates/revokes event certificates for present volunteers with `hours_logged > 0` |
-| `attendance` insert/update/delete | `trigger_attendance_certificates` | Keeps event certificate in sync after `completed_at` is set |
+| `events` update of `status`, `is_deleted` or `category` | `trigger_event_changed` | On completion issues event certificates for present volunteers with `hours_logged > 0`; on deletion or a new category recalculates master certificates and badges |
+| `attendance` insert/update/delete | `trigger_attendance_changed` | Keeps the event certificate in sync after completion, and the master certificate (60 hours) and badges at any time. Badges that are no longer reached are taken back |
 | `tasks` insert/update (`status`, `hours_awarded`, `is_deleted`, `assigned_to`, `title`) | `trigger_task_certificates` | Issues, updates, reassigns, or revokes task certificate (`status = 'completed'`, not deleted, `hours_awarded > 0`) |
-| `attendance` insert/update/delete | `trigger_attendance_master` | Syncs 60-hour master certificate |
-| `tasks` insert/update/delete or `assigned_to` change | `trigger_task_master` | Syncs 60-hour master certificate for old/new assignee |
-| `events.is_deleted` toggled | `trigger_event_deleted_master` | Recalculates master certificates for present volunteers |
-| `attendance` or `tasks` insert/update | `trigger_evaluate_badges`, `trigger_evaluate_task_badges` | Evaluates all unearned active badges in one grouped query and logs awards (never revoked) |
+| `tasks` insert/update/delete | `trigger_task_awards` | Recalculates the master certificate and badges of the old and new assignee |
 
 ---
 
@@ -133,7 +126,7 @@ Helper functions: `html_escape(TEXT)`, `certificate_text(...)`, `sync_event_cert
 
 - **Users:** `idx_users_email_lower_unique`, `idx_users_phone_digits_unique` (partial `phone_number IS NOT NULL`), `idx_users_role_active_created`, `idx_users_city_norm`, `idx_users_college_norm`
 - **Events:** `idx_events_status`, `idx_events_date_start` (partial `is_deleted = FALSE`)
-- **Attendance:** `unique_volunteer_per_event`, `idx_attendance_status`, `idx_attendance_event_status`, `idx_attendance_volunteer_status`, `idx_attendance_event_waitlist` (partial `status = 'waitlisted'`)
-- **Tasks:** `idx_tasks_event`, `idx_tasks_assignee`, `idx_tasks_status`, `idx_tasks_created`, `idx_tasks_assignee_status`, `idx_tasks_public`
+- **Attendance:** `unique_volunteer_per_event`, `idx_attendance_event_status`, `idx_attendance_volunteer_status`, `idx_attendance_event_waitlist` (partial `status = 'waitlisted'`)
+- **Tasks:** `idx_tasks_event`, `idx_tasks_status`, `idx_tasks_created`, `idx_tasks_assignee_status`, `idx_tasks_public`
 - **Certificates / Ranks / Templates:** `idx_certificates_user` (`user_id, issued_at DESC, certificate_id DESC`), `idx_certificates_event`, `idx_certificates_task`, `idx_certificates_active_type`, `idx_certificates_master_unique`, `idx_certificate_templates_category_unique`, `idx_certificate_templates_default_unique`, `idx_ranks_min_hours_unique`
-- **Timelines / Gallery:** `idx_event_timeline_event`, `idx_event_timeline_recent`, `idx_event_timeline_hourly`, `idx_event_timeline_feed`, `idx_task_timeline_task`, `idx_gallery_posts_created_id`
+- **Timelines:** `idx_event_timeline_event`, `idx_event_timeline_recent`, `idx_event_timeline_hourly`, `idx_event_timeline_feed`, `idx_task_timeline_task`

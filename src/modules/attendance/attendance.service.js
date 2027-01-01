@@ -1,6 +1,6 @@
 const { withTransaction } = require('../../config/database');
 const { badRequest, notFound } = require('../../common/errors');
-const { MINUTE } = require('../../common/time');
+const { HOUR, MINUTE } = require('../../common/time');
 const events = require('../events/events.repository');
 const timeline = require('../events/timeline.repository');
 const { assertCheckoutWindow, CHECKIN_OPENS_BEFORE } = require('../events/events.rules');
@@ -10,6 +10,7 @@ const { promoteWaitlist } = require('./waitlist');
 
 const { ACTIONS } = timeline;
 const WITHDRAW_CUTOFF = 30 * MINUTE;
+const TIMES_AROUND_EVENT = 12 * HOUR;
 const TAKES_A_PLACE = ['registered', 'present'];
 
 /** Lock order is always event first, then attendance, so requests cannot deadlock. */
@@ -119,6 +120,39 @@ function defaultTimes(event, current, changes, now = new Date()) {
     return { check_in_time: checkIn, check_out_time: new Date(Math.max(checkIn, event.ends_at)) };
 }
 
+/** What an admin may change depends on the state of the event. `registered` is only needed for a move to "registered". */
+function assertManualChange(event, current, changes, registered = 0) {
+    const now = event.db_now;
+    const target = changes.status ?? current.status;
+    if (target !== current.status) {
+        if (['registered', 'waitlisted'].includes(target) && event.status !== 'published') {
+            throw badRequest('This event is closed. Attendance can only be present, absent or withdrawn.');
+        }
+        if (target === 'present' && event.status !== 'published' && !event.completed_at) {
+            throw badRequest('Nobody can be marked present at an event that did not take place.');
+        }
+        const needsAPlace = target === 'registered' && !TAKES_A_PLACE.includes(current.status);
+        if (needsAPlace && event.max_volunteers != null && registered >= event.max_volunteers) {
+            throw badRequest('This event is full. Raise the maximum number of volunteers first.');
+        }
+    }
+    if (target !== 'present') {
+        if (changes.check_in_time != null || changes.check_out_time != null || changes.hours_logged > 0) {
+            throw badRequest('Attendance times and hours can only be set when status is present.');
+        }
+        return;
+    }
+    if (now.getTime() < event.starts_at.getTime() - CHECKIN_OPENS_BEFORE) {
+        throw badRequest('Volunteers can be marked present from 30 minutes before the event starts.');
+    }
+    for (const time of [changes.check_in_time, changes.check_out_time].filter(Boolean)) {
+        if (time > now) throw badRequest('Attendance times cannot be in the future.');
+        if (time < event.starts_at.getTime() - TIMES_AROUND_EVENT || time > event.ends_at.getTime() + TIMES_AROUND_EVENT) {
+            throw badRequest('Attendance times must be within 12 hours of the event.');
+        }
+    }
+}
+
 /** `find` locates the attendance row: by registration ID or by volunteer ID. */
 const updateManually = (eventId, find, input, adminId) =>
     withTransaction(async (client) => {
@@ -128,11 +162,7 @@ const updateManually = (eventId, find, input, adminId) =>
 
         const { hours_logged: hours, status, ...rest } = input;
         const targetStatus = status ?? current.status;
-        if (targetStatus !== 'present') {
-            if ((rest.check_in_time != null) || (rest.check_out_time != null) || (hours !== undefined && hours > 0)) {
-                throw badRequest('Attendance times and hours can only be set when status is present.');
-            }
-        }
+        assertManualChange(event, current, input, targetStatus === 'registered' ? await events.countRegistered(client, eventId) : 0);
 
         const leavingPresent = current.status === 'present' && targetStatus !== 'present';
         const clearsATime = ['check_in_time', 'check_out_time'].some((key) => rest[key] === null && current[key] !== null);
@@ -143,17 +173,10 @@ const updateManually = (eventId, find, input, adminId) =>
 
         // Save in a single UPDATE; when explicit hours are supplied, tell the trigger not to overwrite them
         // so downstream certificate and badge triggers fire once with the final hours value.
-        let updated;
-        if (resolvedHours !== undefined) {
-            await repository.setManualHours(client, true);
-            try {
-                updated = await repository.update(client, current.attendance_id, payload);
-            } finally {
-                await repository.setManualHours(client, false);
-            }
-        } else {
-            updated = await repository.update(client, current.attendance_id, payload);
-        }
+        // The setting ends with the transaction, so nothing has to be undone when the update fails.
+        if (resolvedHours !== undefined) await repository.setManualHours(client, true);
+        const updated = await repository.update(client, current.attendance_id, payload);
+        if (resolvedHours !== undefined) await repository.setManualHours(client, false);
 
         await timeline.log(client, eventId, adminId, `Admin manually updated attendance for volunteer ${current.volunteer_id}`);
         const freedAPlace = TAKES_A_PLACE.includes(current.status) && !TAKES_A_PLACE.includes(updated.status);

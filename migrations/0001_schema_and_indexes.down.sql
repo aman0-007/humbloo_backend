@@ -1,7 +1,6 @@
 -- Removes all tables and enum types. ALL DATA IS LOST.
 -- The database itself and pgcrypto extension are kept.
 
-DROP TABLE IF EXISTS gallery_posts CASCADE;
 DROP TABLE IF EXISTS user_badges CASCADE;
 DROP TABLE IF EXISTS badges CASCADE;
 DROP TABLE IF EXISTS ranks CASCADE;

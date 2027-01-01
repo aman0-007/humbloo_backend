@@ -29,11 +29,11 @@ CREATE TABLE users (
     admin_level VARCHAR(20) NOT NULL DEFAULT 'coordinator',
     first_name VARCHAR(50) NOT NULL,
     last_name VARCHAR(50) NOT NULL,
-    email VARCHAR(255) UNIQUE NOT NULL,
+    email VARCHAR(255) NOT NULL,
     password_hash VARCHAR(255) NOT NULL,
     token_version INTEGER NOT NULL DEFAULT 0,
     email_verified_at TIMESTAMP WITH TIME ZONE,
-    phone_number VARCHAR(20) UNIQUE,
+    phone_number VARCHAR(20),
     date_of_birth DATE,
     gender VARCHAR(20),
     blood_group blood_group_type,
@@ -173,7 +173,7 @@ CREATE TABLE certificates (
     )
 );
 
--- 5. GAMIFICATION & GALLERY
+-- 5. GAMIFICATION
 CREATE TABLE ranks (
     rank_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     name VARCHAR(50) NOT NULL UNIQUE,
@@ -202,18 +202,6 @@ CREATE TABLE user_badges (
     PRIMARY KEY (user_id, badge_id)
 );
 
-CREATE TABLE gallery_posts (
-    post_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    title VARCHAR(150) NOT NULL,
-    category VARCHAR(60) NOT NULL,
-    description TEXT,
-    people_reached INTEGER NOT NULL DEFAULT 0 CHECK (people_reached >= 0),
-    image_type VARCHAR(20) NOT NULL CHECK (image_type IN ('image/jpeg', 'image/png', 'image/webp')),
-    image_data BYTEA NOT NULL,
-    created_by UUID REFERENCES users(user_id) ON DELETE SET NULL,
-    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-
 -- 6. UNIQUE CONSTRAINTS & PERFORMANCE INDEXES
 CREATE UNIQUE INDEX idx_users_email_lower_unique ON users (LOWER(email));
 CREATE UNIQUE INDEX idx_users_phone_digits_unique ON users (regexp_replace(phone_number, '\D', '', 'g')) WHERE phone_number IS NOT NULL;
@@ -229,13 +217,11 @@ CREATE INDEX idx_users_college_norm ON users (LOWER(TRIM(college_name))) WHERE r
 CREATE INDEX idx_events_status ON events (status);
 CREATE INDEX idx_events_date_start ON events (event_date, start_time) WHERE is_deleted = FALSE;
 
-CREATE INDEX idx_attendance_status ON attendance (status);
 CREATE INDEX idx_attendance_event_status ON attendance (event_id, status);
 CREATE INDEX idx_attendance_volunteer_status ON attendance (volunteer_id, status);
 CREATE INDEX idx_attendance_event_waitlist ON attendance (event_id, created_at) WHERE status = 'waitlisted';
 
 CREATE INDEX idx_tasks_event ON tasks (event_id);
-CREATE INDEX idx_tasks_assignee ON tasks (assigned_to);
 CREATE INDEX idx_tasks_status ON tasks (status);
 CREATE INDEX idx_tasks_created ON tasks (created_at DESC, task_id) WHERE is_deleted = FALSE;
 CREATE INDEX idx_tasks_assignee_status ON tasks (assigned_to, status) WHERE is_deleted = FALSE;
@@ -252,5 +238,3 @@ CREATE INDEX idx_event_timeline_hourly ON event_timeline (event_id, action, time
 CREATE INDEX idx_event_timeline_feed ON event_timeline (timestamp DESC, log_id DESC)
     WHERE action IN ('Event Published', 'Event Completed', 'Event Cancelled') OR action LIKE 'Earned the %';
 CREATE INDEX idx_task_timeline_task ON task_timeline (task_id, timestamp DESC, log_id DESC);
-
-CREATE INDEX idx_gallery_posts_created_id ON gallery_posts (created_at DESC, post_id);

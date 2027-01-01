@@ -2,13 +2,29 @@ paths:
   /api/admin/dashboard-stats:
     get:
       summary: Get admin dashboard data matrix
-      description: Retrieves high-level global metrics, top volunteer leaderboards,
-        upcoming events, and system timelines.
+      description: Retrieves high-level global metrics, top volunteer leaderboards, upcoming events, and system timelines.
       tags:
         - Admin Dashboard
       responses:
         "200":
           description: Dashboard stats retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - message
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  message:
+                    type: string
+                  data:
+                    $ref: "#/components/schemas/AdminDashboard"
         "401":
           description: Unauthorized
         "403":
@@ -86,6 +102,23 @@ paths:
       responses:
         "201":
           description: Event created successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - message
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  message:
+                    type: string
+                  data:
+                    $ref: "#/components/schemas/Event"
         "400":
           description: Validation error or missing fields
         "401":
@@ -159,17 +192,37 @@ paths:
       responses:
         "200":
           description: Events retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - pagination
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  pagination:
+                    $ref: "#/components/schemas/Pagination"
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/EventListItem"
         "401":
           description: Unauthorized
         "403":
           description: Forbidden (Admin role required)
         "500":
           description: Server error
+        "400":
+          description: Invalid filter value
   /api/admin/events/{id}/publish:
     post:
       summary: Publish a draft event
-      description: Transitions a draft event to published status so volunteers can
-        view and register.
+      description: Makes a draft public and opens registration. Refused when the event has already started or its registration deadline has passed.
       tags:
         - Admin Events
       parameters:
@@ -183,6 +236,23 @@ paths:
       responses:
         "200":
           description: Event published successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - message
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  message:
+                    type: string
+                  data:
+                    $ref: "#/components/schemas/Event"
         "400":
           description: Invalid status transition
         "401":
@@ -196,7 +266,7 @@ paths:
   /api/admin/events/{id}:
     put:
       summary: Update event details
-      description: Only the fields that are sent are changed.
+      description: Only the fields that are sent are changed. Draft and published events only. The date and start time are fixed once somebody has checked in.
       tags:
         - Admin Events
       parameters:
@@ -272,6 +342,23 @@ paths:
       responses:
         "200":
           description: Event updated successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - message
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  message:
+                    type: string
+                  data:
+                    $ref: "#/components/schemas/Event"
         "400":
           description: Invalid status, past schedule/deadline, or invalid fields
         "401":
@@ -284,7 +371,7 @@ paths:
           description: Server error
     delete:
       summary: Soft-delete an event
-      description: Flags an event as deleted, withdraws active volunteers, and checks out any currently checked-in volunteers.
+      description: Hides the event. A completed event keeps the hours, badges and certificates of its volunteers. An open event is cancelled, everybody is withdrawn, and hours logged there no longer count.
       tags:
         - Admin Events
       parameters:
@@ -297,6 +384,23 @@ paths:
       responses:
         "200":
           description: Event successfully removed
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - message
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  message:
+                    type: string
+                  data:
+                    $ref: "#/components/schemas/Event"
         "400":
           description: Invalid event ID format
         "401":
@@ -322,6 +426,20 @@ paths:
       responses:
         "200":
           description: Event details retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    $ref: "#/components/schemas/EventDetails"
         "400":
           description: Invalid event ID format
         "401":
@@ -335,7 +453,7 @@ paths:
   /api/admin/events/{id}/complete:
     post:
       summary: Complete an event
-      description: Marks a published event as completed after its end time, flags registered volunteers as absent, withdraws waitlisted volunteers, and checks out remaining present volunteers at the scheduled end time.
+      description: Possible after the end time. Registered volunteers who did not come become absent, the waitlist is withdrawn, open check-ins are closed at the end time, and every present volunteer with hours gets an event certificate.
       tags:
         - Admin Events
       parameters:
@@ -348,6 +466,23 @@ paths:
       responses:
         "200":
           description: Event completed successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - message
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  message:
+                    type: string
+                  data:
+                    $ref: "#/components/schemas/Event"
         "400":
           description: Event not finished yet or invalid status
         "401":
@@ -361,7 +496,7 @@ paths:
   /api/admin/events/{id}/cancel:
     post:
       summary: Cancel an event
-      description: Cancels a draft or published event, withdraws registered/waitlisted/absent volunteers, and checks out remaining present volunteers.
+      description: Cancels a draft or published event and withdraws registered, waitlisted and absent volunteers. Volunteers who had already checked in keep their hours up to now, without a certificate.
       tags:
         - Admin Events
       parameters:
@@ -374,6 +509,23 @@ paths:
       responses:
         "200":
           description: Event cancelled successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - message
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  message:
+                    type: string
+                  data:
+                    $ref: "#/components/schemas/Event"
         "400":
           description: Invalid status
         "401":
@@ -400,6 +552,23 @@ paths:
       responses:
         "200":
           description: Event archived successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - message
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  message:
+                    type: string
+                  data:
+                    $ref: "#/components/schemas/Event"
         "400":
           description: Invalid status
         "401":
@@ -413,7 +582,7 @@ paths:
   /api/admin/events/{id}/attendance/{registrationId}:
     patch:
       summary: Update attendance by event ID and registration ID
-      description: Only the fields that are sent are changed; a null time is cleared.
+      description: 'Only the fields that are sent are changed; a null time is cleared. Volunteers can be marked present from 30 minutes before the start; times cannot be in the future and must be within 12 hours of the event; "registered" needs a free place and a published event. Corrections also update or take back hours, badges and certificates. Finds the row by registration ID.'
       tags:
         - Admin Events
       parameters:
@@ -468,52 +637,19 @@ paths:
             application/json:
               schema:
                 type: object
+                required:
+                  - success
+                  - message
+                  - data
                 properties:
                   success:
                     type: boolean
-                    example: true
+                    enum:
+                      - true
                   message:
                     type: string
-                    example: Attendance record updated successfully.
                   data:
-                    type: object
-                    properties:
-                      attendance_id:
-                        type: string
-                        format: uuid
-                      event_id:
-                        type: string
-                        format: uuid
-                      volunteer_id:
-                        type: string
-                        format: uuid
-                      marked_by:
-                        type: string
-                        format: uuid
-                        nullable: true
-                      status:
-                        type: string
-                        example: present
-                      check_in_time:
-                        type: string
-                        format: date-time
-                        nullable: true
-                      check_out_time:
-                        type: string
-                        format: date-time
-                        nullable: true
-                      hours_logged:
-                        type: string
-                        example: "4.00"
-                      feedback:
-                        type: string
-                        nullable: true
-                      admin_remarks:
-                        type: string
-                        nullable: true
-                      created_at:
-                        type: string
-                        format: date-time
+                    $ref: "#/components/schemas/Attendance"
         "400":
           description: Invalid UUID format, invalid status enum, or no update fields provided
         "401":
@@ -527,7 +663,7 @@ paths:
   /api/admin/events/{id}/attendance:
     put:
       summary: Manual attendance override
-      description: Allows admins to manually modify attendance statuses, override hours, or add remarks. Returns the updated attendance row in `data`.
+      description: 'Only the fields that are sent are changed; a null time is cleared. Volunteers can be marked present from 30 minutes before the start; times cannot be in the future and must be within 12 hours of the event; "registered" needs a free place and a published event. Corrections also update or take back hours, badges and certificates. Finds the row by volunteer ID.'
       tags:
         - Admin Events
       parameters:
@@ -582,15 +718,19 @@ paths:
             application/json:
               schema:
                 type: object
+                required:
+                  - success
+                  - message
+                  - data
                 properties:
                   success:
                     type: boolean
-                    example: true
+                    enum:
+                      - true
                   message:
                     type: string
-                    example: Attendance record updated successfully.
                   data:
-                    type: object
+                    $ref: "#/components/schemas/Attendance"
         "400":
           description: Invalid attendance parameters
         "401":
@@ -653,6 +793,25 @@ paths:
       responses:
         "200":
           description: Volunteers retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - pagination
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  pagination:
+                    $ref: "#/components/schemas/Pagination"
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/VolunteerListItem"
         "400":
           description: Invalid filter value
         "401":
@@ -677,6 +836,20 @@ paths:
       responses:
         "200":
           description: Volunteer profile retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    $ref: "#/components/schemas/VolunteerDetails"
         "400":
           description: Invalid UUID format
         "401":
@@ -702,6 +875,20 @@ paths:
       responses:
         "200":
           description: Volunteer successfully deactivated
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - message
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  message:
+                    type: string
         "400":
           description: Invalid UUID format
         "401":
@@ -749,6 +936,23 @@ paths:
       responses:
         "200":
           description: Volunteer updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - message
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  message:
+                    type: string
+                  data:
+                    $ref: "#/components/schemas/AccountSummary"
         "400":
           description: Validation error
         "401":
@@ -762,8 +966,7 @@ paths:
   /api/admin/tasks:
     post:
       summary: Create a new task
-      description: Assigns a new task to a specific volunteer, optionally linking it
-        to an event, deadline, and hours awarded.
+      description: Assigns a new task to a specific volunteer, optionally linking it to an event, deadline, and hours awarded.
       tags:
         - Admin Tasks
       requestBody:
@@ -798,6 +1001,23 @@ paths:
       responses:
         "201":
           description: Task created successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - message
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  message:
+                    type: string
+                  data:
+                    $ref: "#/components/schemas/Task"
         "400":
           description: Missing title/assignee, invalid deadline, or negative hours
         "401":
@@ -808,8 +1028,7 @@ paths:
           description: Server error
     get:
       summary: List all tasks
-      description: Retrieves tasks with filtering by event, assignee, status, and
-        pagination.
+      description: Retrieves tasks with filtering by event, assignee, status, and pagination.
       tags:
         - Admin Tasks
       parameters:
@@ -851,6 +1070,25 @@ paths:
       responses:
         "200":
           description: Tasks listed successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - pagination
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  pagination:
+                    $ref: "#/components/schemas/Pagination"
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/TaskListItem"
         "401":
           description: Unauthorized
         "403":
@@ -860,8 +1098,7 @@ paths:
   /api/admin/tasks/{id}:
     get:
       summary: Get task details and timeline
-      description: Retrieves details of a specific task along with its full timeline
-        history.
+      description: Retrieves details of a specific task along with its full timeline history.
       tags:
         - Admin Tasks
       parameters:
@@ -875,6 +1112,20 @@ paths:
       responses:
         "200":
           description: Task details retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    $ref: "#/components/schemas/AdminTaskDetails"
         "401":
           description: Unauthorized
         "403":
@@ -885,8 +1136,7 @@ paths:
           description: Server error
     put:
       summary: Update task details
-      description: Modifies details of a task (only allowed for task creator, before
-        completion).
+      description: Modifies details of a task (only allowed for task creator, before completion).
       tags:
         - Admin Tasks
       parameters:
@@ -926,6 +1176,23 @@ paths:
       responses:
         "200":
           description: Task updated successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - message
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  message:
+                    type: string
+                  data:
+                    $ref: "#/components/schemas/Task"
         "400":
           description: Invalid status or reassignment not allowed
         "401":
@@ -952,6 +1219,20 @@ paths:
       responses:
         "200":
           description: Task deleted successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - message
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  message:
+                    type: string
         "401":
           description: Unauthorized
         "403":
@@ -963,9 +1244,7 @@ paths:
   /api/admin/tasks/{id}/status:
     patch:
       summary: Update task status and award hours
-      description: Allows the admin who created the task to update its status
-        (assigned, in_progress, pending_verification, completed, cancelled),
-        provide remarks, and award volunteer hours.
+      description: Allows the admin who created the task to update its status (assigned, in_progress, pending_verification, completed, cancelled), provide remarks, and award volunteer hours.
       tags:
         - Admin Tasks
       parameters:
@@ -1001,6 +1280,23 @@ paths:
       responses:
         "200":
           description: Task status updated successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - message
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  message:
+                    type: string
+                  data:
+                    $ref: "#/components/schemas/Task"
         "400":
           description: Invalid status or invalid hours
         "401":
@@ -1014,8 +1310,7 @@ paths:
   /api/admin/tasks/{id}/progress:
     patch:
       summary: Update assigned task progress (Admin assignee)
-      description: Allows the assigned admin to mark a task as in_progress or
-        pending_verification.
+      description: Allows the assigned admin to mark a task as in_progress or pending_verification.
       tags:
         - Admin Tasks
       parameters:
@@ -1045,6 +1340,23 @@ paths:
       responses:
         "200":
           description: Progress updated successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - message
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  message:
+                    type: string
+                  data:
+                    $ref: "#/components/schemas/Task"
         "400":
           description: Invalid status
         "401":
@@ -1079,6 +1391,20 @@ paths:
       responses:
         "200":
           description: QR token generated successfully (TTL 30s, refresh every 25s)
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    $ref: "#/components/schemas/QrToken"
         "400":
           description: Invalid time window or status
         "401":
@@ -1105,6 +1431,20 @@ paths:
       responses:
         "200":
           description: Account restored
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - message
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  message:
+                    type: string
         "400":
           description: Invalid volunteer ID format
         "401":
@@ -1121,78 +1461,23 @@ paths:
       responses:
         "200":
           description: Admins
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AdminContact"
         "401":
           description: Not logged in, or session expired
         "403":
           description: Not allowed for this role
-  /api/admin/gallery:
-    post:
-      summary: Publish a gallery post
-      tags:
-        - Admin Gallery
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required:
-                - title
-                - category
-                - image
-              properties:
-                title:
-                  type: string
-                  minLength: 1
-                  maxLength: 150
-                category:
-                  type: string
-                  minLength: 1
-                  maxLength: 60
-                description:
-                  type: string
-                  nullable: true
-                  maxLength: 1000
-                people_reached:
-                  type: integer
-                  nullable: true
-                  default: 0
-                  minimum: 0
-                  maximum: 10000000
-                image:
-                  type: string
-                  description: Data URL of a JPEG, PNG or WebP image up to 2 MB
-      responses:
-        "201":
-          description: Published
-        "400":
-          description: Validation error
-        "401":
-          description: Not logged in, or session expired
-        "403":
-          description: Not allowed for this role
-        "413":
-          description: Request exceeds 3 MB limit (PAYLOAD_TOO_LARGE)
-  /api/admin/gallery/{id}:
-    delete:
-      summary: Delete a gallery post
-      tags:
-        - Admin Gallery
-      parameters:
-        - in: path
-          name: id
-          required: true
-          schema:
-            type: string
-            format: uuid
-      responses:
-        "200":
-          description: Deleted
-        "400":
-          description: Invalid gallery post ID format
-        "401":
-          description: Not logged in, or session expired
-        "403":
-          description: Not allowed for this role
-        "404":
-          description: Not found

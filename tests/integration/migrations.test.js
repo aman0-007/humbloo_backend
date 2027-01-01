@@ -58,12 +58,27 @@ test('every down migration restores exactly the schema from before its up migrat
     assert.equal((await client.query('SELECT COUNT(*)::int AS c FROM badges')).rows[0].c, 21);
 });
 
-test('an existing database is refused until it is adopted with baseline', async () => {
+test('databases without a history or from older migration files are refused and left unchanged', async () => {
     await client.query(all[0].up);
-    await assert.rejects(migrator().up(), /baseline/);
-    await migrator().baseline(1);
-    assert.equal((await migrator().up()).length, all.length - 1);
-    assert.ok((await migrator().status()).every((m) => m.appliedAt));
+    await assert.rejects(migrator().up(), /new, empty database/);
+
+    await client.query(`DROP SCHEMA ${SCHEMA} CASCADE; CREATE SCHEMA ${SCHEMA}`);
+    await migrator().up();
+    await client.query(`UPDATE schema_migrations SET name = '0002_from_an_older_release' WHERE version = 2`);
+    for (const command of ['up', 'down', 'status']) await assert.rejects(migrator()[command](3), /different set of migration files/, command);
+    assert.ok((await client.query(`SELECT to_regclass('users') AS t`)).rows[0].t);
+});
+
+test('reverting the seed data keeps badges that volunteers have earned', async () => {
+    await migrator().up();
+    await client.query(`
+        INSERT INTO users (user_id, first_name, last_name, email, password_hash, profession)
+            VALUES ('00000000-0000-4000-8000-000000000001', 'V', '1', 'v@example.org', 'x', 'x');
+        INSERT INTO tasks (assigned_to, title, status, hours_awarded) VALUES ('00000000-0000-4000-8000-000000000001', 'T', 'completed', 3);`);
+    await migrator().down(1);
+    await migrator().up();
+    assert.equal((await client.query('SELECT COUNT(*)::int AS c FROM user_badges')).rows[0].c, 1);
+    assert.equal((await client.query('SELECT COUNT(*)::int AS c FROM badges')).rows[0].c, 21);
 });
 
 test('a failing migration leaves nothing behind, and edited files are detected', async () => {
@@ -74,7 +89,7 @@ test('a failing migration leaves nothing behind, and edited files are detected',
     await assert.rejects(migrator([{ ...all[0], up: `${all[0].up} -- edited` }, ...all.slice(1)]).up(), /edited after it was applied/);
 });
 
-test('certificate rules, escaping, constraints, normalized phones, and soft-deleted event exclusion', async () => {
+test('certificate rules, escaping, constraints, normalized phones, and deleted events', async () => {
     await migrator().up();
     await client.query(`
         INSERT INTO users (user_id, first_name, last_name, email, phone_number, password_hash, profession) VALUES
@@ -136,17 +151,18 @@ test('certificate rules, escaping, constraints, normalized phones, and soft-dele
     assert.equal(taskCerts[1].revoked_at, null, 'new assignee task cert issued');
     assert.ok(taskCerts[1].description.includes('Renamed &lt;Task&gt;'));
 
-    // Master cert drops below 60 after reassignment; soft-deleting event excludes hours from volunteer_totals
-    const total = (await client.query(`SELECT total_hours_logged FROM volunteer_totals WHERE user_id = '00000000-0000-4000-8000-000000000001'`)).rows[0];
-    assert.equal(total.total_hours_logged, '60.00');
+    // Deleting the completed event changes nothing for the volunteer
+    const hours = async () => (await client.query(`SELECT total_hours_logged FROM volunteer_totals WHERE user_id = '00000000-0000-4000-8000-000000000001'`)).rows[0].total_hours_logged;
+    const master = async () => (await client.query(`SELECT revoked_at FROM certificates WHERE type = 'master' AND user_id = '00000000-0000-4000-8000-000000000001'`)).rows[0];
+    assert.equal(await hours(), '60.00');
     await client.query(`UPDATE events SET is_deleted = TRUE WHERE event_id = '00000000-0000-4000-8000-0000000000e1'`);
-    const afterSoftDel = (await client.query(`SELECT total_hours_logged FROM volunteer_totals WHERE user_id = '00000000-0000-4000-8000-000000000001'`)).rows[0];
-    assert.equal(afterSoftDel.total_hours_logged, '58.00');
-    const masterAfter = (await client.query(`SELECT revoked_at FROM certificates WHERE type = 'master' AND user_id = '00000000-0000-4000-8000-000000000001'`)).rows[0];
-    assert.ok(masterAfter.revoked_at);
+    assert.equal(await hours(), '60.00');
+    assert.equal((await master()).revoked_at, null);
 
     // Deleting attendance revokes the event certificate
     await client.query(`DELETE FROM attendance WHERE event_id = '00000000-0000-4000-8000-0000000000e1' AND volunteer_id = '00000000-0000-4000-8000-000000000001'`);
     const eventCertAfter = (await client.query(`SELECT revoked_at FROM certificates WHERE type = 'event'`)).rows[0];
     assert.ok(eventCertAfter.revoked_at);
+    assert.equal(await hours(), '58.00');
+    assert.ok((await master()).revoked_at, 'below 60 hours the master certificate is revoked');
 });

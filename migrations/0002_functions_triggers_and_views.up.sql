@@ -88,27 +88,6 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-CREATE FUNCTION event_completed_certificates() RETURNS TRIGGER AS $$
-BEGIN
-    IF NEW.status = 'completed' AND OLD.status IS DISTINCT FROM 'completed' THEN
-        PERFORM sync_event_certificates(NEW.event_id, NULL);
-    END IF;
-    RETURN NEW;
-END;
-$$ LANGUAGE plpgsql;
-
-CREATE FUNCTION attendance_changed_certificates() RETURNS TRIGGER AS $$
-DECLARE
-    v_event_id UUID := CASE WHEN TG_OP = 'DELETE' THEN OLD.event_id ELSE NEW.event_id END;
-    v_user_id UUID := CASE WHEN TG_OP = 'DELETE' THEN OLD.volunteer_id ELSE NEW.volunteer_id END;
-BEGIN
-    IF EXISTS (SELECT 1 FROM events WHERE event_id = v_event_id AND completed_at IS NOT NULL) THEN
-        PERFORM sync_event_certificates(v_event_id, v_user_id);
-    END IF;
-    RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
-END;
-$$ LANGUAGE plpgsql;
-
 CREATE FUNCTION task_changed_certificates() RETURNS TRIGGER AS $$
 BEGIN
     IF TG_OP = 'UPDATE' AND OLD.assigned_to IS DISTINCT FROM NEW.assigned_to THEN
@@ -137,30 +116,45 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
--- 4. MASTER CERTIFICATE SYNC (60+ ACTIVE HOURS)
+-- 4. CREDITED ACTIVITIES
+-- The single definition of what counts towards hours, ranks, badges and the master certificate:
+--   * a volunteer was present at an event and has hours. Deleting a completed event does not take
+--     them away; an event deleted before it was completed never counts.
+--   * a completed task that was not deleted.
+CREATE VIEW credited_activities AS
+SELECT a.volunteer_id AS user_id, 'event'::text AS source, a.event_id, e.category, a.hours_logged AS hours
+FROM attendance a
+JOIN events e ON e.event_id = a.event_id
+WHERE a.status = 'present' AND a.hours_logged > 0 AND (e.is_deleted = FALSE OR e.completed_at IS NOT NULL)
+UNION ALL
+SELECT t.assigned_to, 'task'::text, t.event_id, e.category, COALESCE(t.hours_awarded, 0)
+FROM tasks t
+LEFT JOIN events e ON e.event_id = t.event_id
+WHERE t.status = 'completed' AND t.is_deleted = FALSE;
+
+-- 5. MASTER CERTIFICATE (60+ HOURS) AND BADGES
+-- Awards of one volunteer are recalculated by one transaction at a time.
+CREATE FUNCTION lock_volunteer_awards(p_user_id UUID) RETURNS VOID AS $$
+    SELECT pg_advisory_xact_lock(hashtextextended('volunteer_awards:' || p_user_id::TEXT, 0));
+$$ LANGUAGE sql;
+
+-- Call before changing the attendance of a whole event. Always locking in the same order
+-- keeps two events with the same volunteers from blocking each other.
+CREATE FUNCTION lock_event_awards(p_event_id UUID) RETURNS VOID AS $$
+DECLARE
+    v_user_id UUID;
+BEGIN
+    FOR v_user_id IN SELECT volunteer_id FROM attendance WHERE event_id = p_event_id ORDER BY volunteer_id LOOP
+        PERFORM lock_volunteer_awards(v_user_id);
+    END LOOP;
+END;
+$$ LANGUAGE plpgsql;
+
 CREATE FUNCTION sync_master_certificate(p_user_id UUID) RETURNS VOID AS $$
 DECLARE
     total_hrs NUMERIC(9,2);
 BEGIN
-    IF p_user_id IS NULL THEN
-        RETURN;
-    END IF;
-
-    PERFORM pg_advisory_xact_lock(hashtextextended('master_certificate:' || p_user_id::TEXT, 0));
-
-    SELECT
-        COALESCE((
-            SELECT SUM(a.hours_logged)
-            FROM attendance a
-            JOIN events e ON e.event_id = a.event_id AND e.is_deleted = FALSE
-            WHERE a.volunteer_id = p_user_id AND a.status = 'present'
-        ), 0) +
-        COALESCE((
-            SELECT SUM(t.hours_awarded)
-            FROM tasks t
-            WHERE t.assigned_to = p_user_id AND t.status = 'completed' AND t.is_deleted = FALSE
-        ), 0)
-    INTO total_hrs;
+    SELECT COALESCE(SUM(hours), 0) INTO total_hrs FROM credited_activities WHERE user_id = p_user_id;
 
     IF total_hrs < 60 THEN
         UPDATE certificates SET revoked_at = CURRENT_TIMESTAMP
@@ -168,146 +162,112 @@ BEGIN
         RETURN;
     END IF;
 
-    IF NOT EXISTS (SELECT 1 FROM certificates WHERE user_id = p_user_id AND type = 'master') THEN
-        INSERT INTO certificates (user_id, type, hours_credited, description)
-        VALUES (p_user_id, 'master', total_hrs, certificate_text('master', NULL, NULL, total_hrs));
-    ELSE
-        UPDATE certificates
-        SET hours_credited = total_hrs,
-            description = certificate_text('master', NULL, NULL, total_hrs),
-            issued_at = CASE WHEN revoked_at IS NOT NULL THEN CURRENT_TIMESTAMP ELSE issued_at END,
-            revoked_at = NULL
-        WHERE user_id = p_user_id AND type = 'master' AND (hours_credited <> total_hrs OR revoked_at IS NOT NULL);
-    END IF;
+    INSERT INTO certificates (user_id, type, hours_credited, description)
+    VALUES (p_user_id, 'master', total_hrs, certificate_text('master', NULL, NULL, total_hrs))
+    ON CONFLICT (user_id) WHERE type = 'master' DO UPDATE
+    SET hours_credited = EXCLUDED.hours_credited,
+        description = EXCLUDED.description,
+        issued_at = CASE WHEN certificates.revoked_at IS NOT NULL THEN CURRENT_TIMESTAMP ELSE certificates.issued_at END,
+        revoked_at = NULL
+    WHERE certificates.hours_credited <> EXCLUDED.hours_credited OR certificates.revoked_at IS NOT NULL;
 END;
 $$ LANGUAGE plpgsql;
 
-CREATE FUNCTION attendance_changed_master() RETURNS TRIGGER AS $$
-BEGIN
-    IF TG_OP = 'DELETE' THEN
-        IF OLD.status = 'present' THEN
-            PERFORM sync_master_certificate(OLD.volunteer_id);
-        END IF;
-        RETURN OLD;
-    END IF;
-    IF NEW.status = 'present' OR (TG_OP = 'UPDATE' AND OLD.status = 'present') THEN
-        PERFORM sync_master_certificate(NEW.volunteer_id);
-    END IF;
-    RETURN NEW;
-END;
-$$ LANGUAGE plpgsql;
-
-CREATE FUNCTION task_changed_master() RETURNS TRIGGER AS $$
-BEGIN
-    IF TG_OP = 'DELETE' THEN
-        IF OLD.status = 'completed' THEN
-            PERFORM sync_master_certificate(OLD.assigned_to);
-        END IF;
-        RETURN OLD;
-    END IF;
-    IF TG_OP = 'UPDATE' AND OLD.assigned_to IS DISTINCT FROM NEW.assigned_to THEN
-        IF OLD.status = 'completed' THEN
-            PERFORM sync_master_certificate(OLD.assigned_to);
-        END IF;
-        IF NEW.status = 'completed' THEN
-            PERFORM sync_master_certificate(NEW.assigned_to);
-        END IF;
-        RETURN NEW;
-    END IF;
-    IF NEW.status = 'completed' OR (TG_OP = 'UPDATE' AND OLD.status = 'completed') THEN
-        PERFORM sync_master_certificate(NEW.assigned_to);
-    END IF;
-    RETURN NEW;
-END;
-$$ LANGUAGE plpgsql;
-
-CREATE FUNCTION event_deleted_master() RETURNS TRIGGER AS $$
+-- Awards badges that were reached and takes back active badges that are no longer reached after a correction.
+CREATE FUNCTION sync_badges(p_user_id UUID, p_event_id UUID) RETURNS VOID AS $$
 DECLARE
-    v_user_id UUID;
+    reached UUID[];
 BEGIN
-    IF NEW.is_deleted IS DISTINCT FROM OLD.is_deleted THEN
-        FOR v_user_id IN (
-            SELECT DISTINCT volunteer_id FROM attendance WHERE event_id = NEW.event_id AND status = 'present'
-        ) LOOP
-            PERFORM sync_master_certificate(v_user_id);
-        END LOOP;
-    END IF;
-    RETURN NEW;
-END;
-$$ LANGUAGE plpgsql;
+    WITH mine AS MATERIALIZED (
+        SELECT category, hours FROM credited_activities WHERE user_id = p_user_id
+    )
+    SELECT COALESCE(array_agg(b.badge_id), '{}') INTO reached
+    FROM badges b
+    CROSS JOIN LATERAL (
+        SELECT COUNT(*) AS activities, COALESCE(SUM(m.hours), 0) AS hours
+        FROM mine m WHERE b.target_category IS NULL OR m.category = b.target_category
+    ) s
+    WHERE b.is_active = TRUE
+      AND CASE b.criteria_metric WHEN 'hours' THEN s.hours ELSE s.activities END >= b.criteria_value;
 
--- 5. BADGE EVALUATION (Single grouped query, excludes soft-deleted events)
-CREATE FUNCTION trigger_evaluate_badges_func() RETURNS TRIGGER AS $$
-DECLARE
-    v_user_id UUID;
-    v_event_id UUID := NULL;
-BEGIN
-    IF TG_TABLE_NAME = 'attendance' THEN
-        IF NEW.status != 'present' THEN RETURN NEW; END IF;
-        v_user_id := NEW.volunteer_id;
-        v_event_id := NEW.event_id;
-    ELSIF TG_TABLE_NAME = 'tasks' THEN
-        IF NEW.status != 'completed' OR NEW.is_deleted = TRUE THEN RETURN NEW; END IF;
-        v_user_id := NEW.assigned_to;
-        v_event_id := NEW.event_id;
-    END IF;
-
-    WITH att AS (
-        SELECT e.category, COUNT(*)::NUMERIC AS cnt, COALESCE(SUM(a.hours_logged), 0) AS hrs
-        FROM attendance a
-        JOIN events e ON e.event_id = a.event_id AND e.is_deleted = FALSE
-        WHERE a.volunteer_id = v_user_id AND a.status = 'present'
-        GROUP BY e.category
-    ),
-    tsk AS (
-        SELECT
-            CASE WHEN e.is_deleted = FALSE THEN e.category ELSE NULL END AS category,
-            COUNT(*)::NUMERIC AS cnt,
-            COALESCE(SUM(t.hours_awarded), 0) AS hrs
-        FROM tasks t
-        LEFT JOIN events e ON e.event_id = t.event_id
-        WHERE t.assigned_to = v_user_id AND t.status = 'completed' AND t.is_deleted = FALSE
-        GROUP BY CASE WHEN e.is_deleted = FALSE THEN e.category ELSE NULL END
-    ),
-    combined AS (
-        SELECT category, cnt, hrs FROM att
-        UNION ALL
-        SELECT category, cnt, hrs FROM tsk
-    ),
-    by_category AS (
-        SELECT category, SUM(cnt) AS cnt, SUM(hrs) AS hrs FROM combined WHERE category IS NOT NULL GROUP BY category
-    ),
-    totals AS (
-        SELECT COALESCE(SUM(cnt), 0) AS cnt, COALESCE(SUM(hrs), 0) AS hrs FROM combined
-    ),
-    qualified AS (
-        SELECT b.badge_id, b.name
-        FROM badges b
-        CROSS JOIN totals tot
-        LEFT JOIN by_category bc ON bc.category = b.target_category
-        WHERE b.is_active = TRUE
-          AND NOT EXISTS (SELECT 1 FROM user_badges ub WHERE ub.user_id = v_user_id AND ub.badge_id = b.badge_id)
-          AND (
-              (b.criteria_metric = 'events_count' AND COALESCE(CASE WHEN b.target_category IS NULL THEN tot.cnt ELSE bc.cnt END, 0) >= b.criteria_value)
-              OR (b.criteria_metric = 'hours' AND COALESCE(CASE WHEN b.target_category IS NULL THEN tot.hrs ELSE bc.hrs END, 0) >= b.criteria_value)
-          )
-    ),
-    awarded AS (
+    WITH awarded AS (
         INSERT INTO user_badges (user_id, badge_id)
-        SELECT v_user_id, q.badge_id FROM qualified q
+        SELECT p_user_id, badge_id FROM unnest(reached) AS r(badge_id)
         ON CONFLICT DO NOTHING
         RETURNING badge_id
     )
     INSERT INTO event_timeline (event_id, user_id, action)
-    SELECT v_event_id, v_user_id, 'Earned the "' || q.name || '" badge! 🎉'
-    FROM awarded a
-    JOIN qualified q ON q.badge_id = a.badge_id;
+    SELECT p_event_id, p_user_id, 'Earned the "' || b.name || '" badge! 🎉'
+    FROM awarded JOIN badges b USING (badge_id);
 
-    RETURN NEW;
+    WITH taken_back AS (
+        DELETE FROM user_badges ub USING badges b
+        WHERE ub.user_id = p_user_id AND b.badge_id = ub.badge_id AND b.is_active = TRUE AND ub.badge_id <> ALL (reached)
+        RETURNING b.name
+    )
+    DELETE FROM event_timeline t USING taken_back
+    WHERE t.user_id = p_user_id AND t.action = 'Earned the "' || taken_back.name || '" badge! 🎉';
 END;
 $$ LANGUAGE plpgsql;
 
--- 6. TRIGGERS
+CREATE FUNCTION sync_volunteer_awards(p_user_id UUID, p_event_id UUID) RETURNS VOID AS $$
+BEGIN
+    PERFORM lock_volunteer_awards(p_user_id);
+    PERFORM sync_master_certificate(p_user_id);
+    PERFORM sync_badges(p_user_id, p_event_id);
+END;
+$$ LANGUAGE plpgsql;
+
+-- 6. TRIGGER FUNCTIONS
+CREATE FUNCTION attendance_changed() RETURNS TRIGGER AS $$
+DECLARE
+    v_row attendance := CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+BEGIN
+    IF EXISTS (SELECT 1 FROM events WHERE event_id = v_row.event_id AND completed_at IS NOT NULL) THEN
+        PERFORM sync_event_certificates(v_row.event_id, v_row.volunteer_id);
+    END IF;
+    IF v_row.status = 'present' OR (TG_OP = 'UPDATE' AND OLD.status = 'present') THEN
+        PERFORM sync_volunteer_awards(v_row.volunteer_id, v_row.event_id);
+    END IF;
+    RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE FUNCTION event_changed() RETURNS TRIGGER AS $$
+DECLARE
+    v_user_id UUID;
+BEGIN
+    IF NEW.status = 'completed' AND OLD.status IS DISTINCT FROM 'completed' THEN
+        PERFORM sync_event_certificates(NEW.event_id, NULL);
+    END IF;
+    IF NEW.is_deleted IS DISTINCT FROM OLD.is_deleted OR NEW.category IS DISTINCT FROM OLD.category THEN
+        FOR v_user_id IN
+            SELECT user_id FROM (
+                SELECT volunteer_id AS user_id FROM attendance WHERE event_id = NEW.event_id AND status = 'present'
+                UNION
+                SELECT assigned_to FROM tasks WHERE event_id = NEW.event_id AND status = 'completed'
+            ) affected ORDER BY user_id
+        LOOP
+            PERFORM sync_volunteer_awards(v_user_id, NEW.event_id);
+        END LOOP;
+    END IF;
+    RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE FUNCTION task_changed_awards() RETURNS TRIGGER AS $$
+BEGIN
+    IF TG_OP <> 'INSERT' AND OLD.status = 'completed' AND (TG_OP = 'DELETE' OR OLD.assigned_to <> NEW.assigned_to) THEN
+        PERFORM sync_volunteer_awards(OLD.assigned_to, OLD.event_id);
+    END IF;
+    IF TG_OP <> 'DELETE' AND (NEW.status = 'completed' OR (TG_OP = 'UPDATE' AND OLD.status = 'completed')) THEN
+        PERFORM sync_volunteer_awards(NEW.assigned_to, NEW.event_id);
+    END IF;
+    RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;
+
+-- 7. TRIGGERS
 CREATE TRIGGER set_timestamp_users BEFORE UPDATE ON users
 FOR EACH ROW EXECUTE FUNCTION update_modified_column();
 CREATE TRIGGER set_timestamp_events BEFORE UPDATE ON events
@@ -317,49 +277,32 @@ FOR EACH ROW EXECUTE FUNCTION update_modified_column();
 
 CREATE TRIGGER trigger_event_completed_at BEFORE INSERT OR UPDATE OF status ON events
 FOR EACH ROW EXECUTE FUNCTION set_event_completed_at();
-CREATE TRIGGER trigger_event_certificates AFTER UPDATE OF status ON events
-FOR EACH ROW EXECUTE FUNCTION event_completed_certificates();
-CREATE TRIGGER trigger_event_deleted_master AFTER UPDATE OF is_deleted ON events
-FOR EACH ROW EXECUTE FUNCTION event_deleted_master();
+CREATE TRIGGER trigger_event_changed AFTER UPDATE OF status, is_deleted, category ON events
+FOR EACH ROW EXECUTE FUNCTION event_changed();
 
 CREATE TRIGGER trigger_calculate_hours BEFORE INSERT OR UPDATE OF check_in_time, check_out_time ON attendance
 FOR EACH ROW WHEN (NEW.check_in_time IS NOT NULL AND NEW.check_out_time IS NOT NULL)
 EXECUTE FUNCTION calculate_attendance_hours();
-CREATE TRIGGER trigger_attendance_certificates AFTER INSERT OR UPDATE OF status, check_in_time, check_out_time, hours_logged OR DELETE ON attendance
-FOR EACH ROW EXECUTE FUNCTION attendance_changed_certificates();
-CREATE TRIGGER trigger_attendance_master AFTER INSERT OR UPDATE OF status, check_in_time, check_out_time, hours_logged OR DELETE ON attendance
-FOR EACH ROW EXECUTE FUNCTION attendance_changed_master();
-CREATE TRIGGER trigger_evaluate_badges AFTER INSERT OR UPDATE OF status, check_in_time, check_out_time, hours_logged ON attendance
-FOR EACH ROW EXECUTE FUNCTION trigger_evaluate_badges_func();
+CREATE TRIGGER trigger_attendance_changed AFTER INSERT OR UPDATE OF status, check_in_time, check_out_time, hours_logged OR DELETE ON attendance
+FOR EACH ROW EXECUTE FUNCTION attendance_changed();
 
 CREATE TRIGGER trigger_task_certificates AFTER INSERT OR UPDATE OF status, hours_awarded, is_deleted, assigned_to, title ON tasks
 FOR EACH ROW EXECUTE FUNCTION task_changed_certificates();
-CREATE TRIGGER trigger_task_master AFTER INSERT OR UPDATE OF status, hours_awarded, is_deleted, assigned_to OR DELETE ON tasks
-FOR EACH ROW EXECUTE FUNCTION task_changed_master();
-CREATE TRIGGER trigger_evaluate_task_badges AFTER INSERT OR UPDATE OF status, hours_awarded, is_deleted ON tasks
-FOR EACH ROW EXECUTE FUNCTION trigger_evaluate_badges_func();
+CREATE TRIGGER trigger_task_awards AFTER INSERT OR UPDATE OF status, hours_awarded, is_deleted, assigned_to OR DELETE ON tasks
+FOR EACH ROW EXECUTE FUNCTION task_changed_awards();
 
--- 7. VIEWS
+-- 8. VIEWS
 CREATE VIEW volunteer_totals AS
-WITH att_stats AS (
-    SELECT a.volunteer_id AS user_id, COUNT(a.attendance_id) AS events_attended, COALESCE(SUM(a.hours_logged), 0) AS event_hours
-    FROM attendance a
-    JOIN events e ON e.event_id = a.event_id AND e.is_deleted = FALSE
-    WHERE a.status = 'present'
-    GROUP BY a.volunteer_id
-),
-task_stats AS (
-    SELECT assigned_to AS user_id, COUNT(task_id) AS tasks_completed, COALESCE(SUM(hours_awarded), 0) AS task_hours
-    FROM tasks WHERE status = 'completed' AND is_deleted = FALSE GROUP BY assigned_to
+WITH credited AS (
+    SELECT user_id, COUNT(*) AS activities, SUM(hours) AS hours FROM credited_activities GROUP BY user_id
 ),
 user_combined_stats AS (
     SELECT
         u.user_id, u.first_name, u.last_name,
-        COALESCE(a.events_attended, 0) + COALESCE(t.tasks_completed, 0) AS total_activities_attended,
-        COALESCE(a.event_hours, 0) + COALESCE(t.task_hours, 0) AS total_hours_logged
+        COALESCE(c.activities, 0) AS total_activities_attended,
+        COALESCE(c.hours, 0) AS total_hours_logged
     FROM users u
-    LEFT JOIN att_stats a ON u.user_id = a.user_id
-    LEFT JOIN task_stats t ON u.user_id = t.user_id
+    LEFT JOIN credited c ON c.user_id = u.user_id
     WHERE u.role = 'volunteer'
 )
 SELECT

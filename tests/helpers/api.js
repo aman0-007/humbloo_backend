@@ -9,6 +9,8 @@ const { pool } = require('../../src/config/database');
 const { hashPassword } = require('../../src/modules/auth/passwords');
 const { DAY, istDate } = require('../../src/common/time');
 
+const { assertDocumented } = require('./contract');
+
 const PASSWORD = 'correct-horse-1';
 let baseUrl;
 let counter = 0;
@@ -55,7 +57,9 @@ async function request(method, path, { token, body, headers } = {}) {
         body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
     });
     const isJson = (res.headers.get('content-type') || '').includes('json');
-    return { status: res.status, headers: res.headers, body: isJson ? await res.json() : await res.text() };
+    const answer = { status: res.status, headers: res.headers, body: isJson ? await res.json() : await res.text() };
+    assertDocumented(method, path, answer);
+    return answer;
 }
 
 const unique = (prefix) => `${prefix}${(counter += 1)}`;

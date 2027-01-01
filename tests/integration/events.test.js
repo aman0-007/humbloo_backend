@@ -170,7 +170,9 @@ test('manual attendance: partial updates, clearing and invalid times', async () 
     const id = await createEvent(admin);
     const attendanceId = (await signUp(a, id)).body.data.attendance_id;
     const patch = (body) => request('PATCH', `/api/admin/events/${id}/attendance/${attendanceId}`, { token: admin.token, body });
-    const day = inDays(3);
+    assert.match((await patch({ status: 'present' })).body.message, /30 minutes before/);
+    const day = inDays(-1);
+    await moveEvent(id, { date: day });
     const times = { check_in_time: `${day}T10:00`, check_out_time: `${day}T12:00` };
     assert.equal((await patch({ status: 'present', ...times })).body.data.hours_logged, '2.00');
     const both = await patch({ ...times, hours_logged: 5, admin_remarks: 'Stayed for cleanup' });
@@ -182,6 +184,10 @@ test('manual attendance: partial updates, clearing and invalid times', async () 
     assert.equal(cleared.body.data.check_out_time, null);
     assert.equal(cleared.body.data.hours_logged, '0.00');
     assert.equal((await patch({ check_out_time: `${day}T09:00` })).status, 400);
+    const reversed = await patch({ check_out_time: `${day}T09:00`, hours_logged: 2 });
+    assert.deepEqual([reversed.status, reversed.body.message], [400, 'Check-out time must be after check-in time.']);
+    assert.match((await patch({ check_in_time: `${inDays(1)}T10:00` })).body.message, /future/);
+    assert.match((await patch({ check_in_time: `${inDays(-3)}T10:00` })).body.message, /within 12 hours/);
     assert.equal((await patch({ hours_logged: 1000 })).status, 400);
     assert.equal((await patch({})).status, 400);
 });
@@ -220,7 +226,7 @@ test('regressions: delete checks out present, absent cannot re-register, manual 
     const att = (v, body) => request('PUT', `/api/admin/events/${id}/attendance`, { token: admin.token, body: { volunteer_id: v.userId, ...body } });
     assert.equal((await att(a, { status: null })).status, 400);
     assert.equal((await att(a, { hours_logged: null })).status, 400);
-    assert.equal((await att(a, { status: 'present', check_in_time: `${inDays(0)}T01:00` })).status, 200);
+    assert.equal((await att(a, { status: 'present', check_in_time: `${inDays(0)}T00:00` })).status, 200);
     await request('DELETE', `/api/admin/events/${id}`, { token: admin.token });
     const row = (await pool.query('SELECT check_out_time FROM attendance WHERE event_id = $1 AND volunteer_id = $2', [id, a.userId])).rows[0];
     assert.ok(row.check_out_time, 'deleting a published event checks out present volunteers');

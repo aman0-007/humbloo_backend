@@ -89,18 +89,25 @@ function createMigrator(client, { migrations = loadMigrations(), log = console.l
         }
     };
 
-    async function assertAdopted(done) {
+    async function assertKnownDatabase(done) {
         if (!done.length && (await tableExists('users'))) {
             throw new Error(
-                'This database already has tables but no migration history. Run "baseline <number>" once (it changes no data) and then "up" again.'
+                'This database already has tables but no migration history. Create a new, empty database and use that one.'
             );
         }
+    }
+
+    function assertSameFile(row, file) {
+        if (file?.id === row.name) return;
+        throw new Error(
+            `This database was built with a different set of migration files (${row.name} is missing here). Create a new, empty database and use that one.`
+        );
     }
 
     function assertUnchanged(done) {
         for (const row of done) {
             const file = migrations.find((m) => m.version === row.version);
-            if (!file) throw new Error(`Migration ${row.name} was applied but its file is missing.`);
+            assertSameFile(row, file);
             if (row.checksum && row.checksum !== checksum(file.up)) {
                 throw new Error(`${file.id}.up.sql was edited after it was applied. Restore it and add a new migration instead.`);
             }
@@ -111,7 +118,7 @@ function createMigrator(client, { migrations = loadMigrations(), log = console.l
         assertSteps(steps);
         return locked(async () => {
             const done = await applied();
-            await assertAdopted(done);
+            await assertKnownDatabase(done);
             assertUnchanged(done);
             await ensureTable();
             const pending = migrations.filter((m) => !done.some((row) => row.version === m.version)).slice(0, steps);
@@ -133,7 +140,7 @@ function createMigrator(client, { migrations = loadMigrations(), log = console.l
             const done = (await applied()).reverse().slice(0, steps);
             for (const row of done) {
                 const m = migrations.find((x) => x.version === row.version);
-                if (!m) throw new Error(`Cannot roll back ${row.name}: its file is missing.`);
+                assertSameFile(row, m);
                 await inTransaction(m, 'down', async () => {
                     await client.query(m.down);
                     await client.query('DELETE FROM schema_migrations WHERE version = $1', [m.version]);
@@ -145,26 +152,13 @@ function createMigrator(client, { migrations = loadMigrations(), log = console.l
         });
     };
 
-    /** Record migrations as applied without running them, for a database that already has them. */
-    const baseline = (version) =>
-        locked(async () => {
-            if ((await applied()).length) throw new Error('This database already has a migration history.');
-            if (!(await tableExists('users'))) throw new Error('This database is empty. Run "up" instead.');
-            const covered = migrations.filter((m) => m.version <= version);
-            if (!covered.length || covered.at(-1).version !== version) throw new Error(`There is no migration number ${version}.`);
-            await ensureTable();
-            for (const m of covered) {
-                await record(m);
-                log(`recorded  ${m.id}`);
-            }
-        });
-
     const status = async () => {
         const done = await applied();
+        for (const row of done) assertSameFile(row, migrations.find((m) => m.version === row.version));
         return migrations.map((m) => ({ id: m.id, appliedAt: done.find((row) => row.version === m.version)?.applied_at || null }));
     };
 
-    return { up, down, baseline, status };
+    return { up, down, status };
 }
 
 module.exports = { MIGRATIONS_DIR, loadMigrations, createMigrator };

@@ -1,5 +1,5 @@
 -- =====================================================
--- 0003: REFERENCE SEED DATA (Certificate Templates, Ranks, Badges)
+-- 0003: REFERENCE SEED DATA (Certificate Templates, Ranks, Badges). Rows that already exist are kept.
 -- =====================================================
 
 INSERT INTO certificate_templates (cert_type, event_category, template_text) VALUES
@@ -11,7 +11,8 @@ INSERT INTO certificate_templates (cert_type, event_category, template_text) VAL
 ('event', 'Content & Design', '<p class="cert-text">for their creative vision and design contributions powering the <strong style="color: #0F172A;">{{title}}</strong> initiative.</p>'),
 ('event', 'Wall Painting', '<p class="cert-text">for their artistic effort and hard work in beautifying community spaces during the <strong style="color: #0F172A;">{{title}}</strong> drive.</p>'),
 ('event', 'Core & Planning', '<p class="cert-text">for their exceptional leadership and organizational skills executing the <strong style="color: #0F172A;">{{title}}</strong>.</p>'),
-('event', 'Other', '<p class="cert-text">for their active participation and successful completion of the <strong style="color: #0F172A;">{{title}}</strong> initiative.</p>');
+('event', 'Other', '<p class="cert-text">for their active participation and successful completion of the <strong style="color: #0F172A;">{{title}}</strong> initiative.</p>')
+ON CONFLICT DO NOTHING;
 
 INSERT INTO ranks (name, min_hours, icon_name, color_hex) VALUES
 ('Neev Initiate', 0, 'user', '#94A3B8'),
@@ -20,7 +21,8 @@ INSERT INTO ranks (name, min_hours, icon_name, color_hex) VALUES
 ('Values Catalyst', 45, 'flame', '#F43F5E'),
 ('Neev Ambassador', 60, 'award', '#8B5CF6'),
 ('Neev Luminary', 80, 'crown', '#F59E0B'),
-('Neev Visionary', 100, 'diamond', '#06B6D4');
+('Neev Visionary', 100, 'diamond', '#06B6D4')
+ON CONFLICT DO NOTHING;
 
 INSERT INTO badges (name, description, icon_name, target_category, criteria_metric, criteria_value) VALUES
 ('The First Brick', 'Completed your very first Neev task or event.', 'check-circle', NULL, 'events_count', 1),
@@ -43,4 +45,5 @@ INSERT INTO badges (name, description, icon_name, target_category, criteria_metr
 ('Consistent Contributor', 'Completed 10 total activities (Tasks or Events).', 'activity', NULL, 'events_count', 10),
 ('Relentless Seva', 'Completed 25 total activities. Your dedication is unmatched!', 'flame', NULL, 'events_count', 25),
 ('Century Club', 'Logged a massive 100 hours in the Neev program.', 'trophy', NULL, 'hours', 100),
-('The Extra Mile', 'Reached 75 hours, going 15 hours beyond the college requirement.', 'rocket', NULL, 'hours', 75);
+('The Extra Mile', 'Reached 75 hours, going 15 hours beyond the college requirement.', 'rocket', NULL, 'hours', 75)
+ON CONFLICT DO NOTHING;

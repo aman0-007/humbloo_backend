@@ -1,7 +1,4 @@
-const { NOW_IST, REGISTERED_COUNT, EVENT_END } = require('../../common/sql');
-
-const EVENT_HOURS_SQL = `SELECT COALESCE(SUM(a.hours_logged), 0) FROM attendance a JOIN events e ON e.event_id = a.event_id WHERE a.status = 'present' AND e.is_deleted = FALSE`;
-const TASK_HOURS_SQL = `SELECT COALESCE(SUM(hours_awarded), 0) FROM tasks WHERE status = 'completed' AND is_deleted = FALSE`;
+const { NOW_IST, REGISTERED_COUNT, EVENT_END, COUNTS_IN_STATISTICS } = require('../../common/sql');
 
 const impactSummary = async (db) =>
     (
@@ -11,22 +8,28 @@ const impactSummary = async (db) =>
                     COUNT(*)::integer AS events_created,
                     COUNT(*) FILTER (WHERE completed_at IS NOT NULL)::integer AS events_completed,
                     COUNT(*) FILTER (WHERE status = 'published')::integer AS events_active
-                FROM events WHERE is_deleted = FALSE
+                FROM events e WHERE ${COUNTS_IN_STATISTICS}
             ),
             tk AS (
                 SELECT
                     COUNT(*)::integer AS tasks_created,
-                    COUNT(*) FILTER (WHERE status = 'completed')::integer AS tasks_completed,
-                    COALESCE(SUM(hours_awarded) FILTER (WHERE status = 'completed'), 0)::float AS task_hours
+                    COUNT(*) FILTER (WHERE status = 'completed')::integer AS tasks_completed
                 FROM tasks WHERE is_deleted = FALSE
             ),
-            att AS (
+            credited AS (
+                SELECT user_id, source, hours FROM credited_activities
+            ),
+            hrs AS (
                 SELECT
-                    COALESCE(SUM(a.hours_logged) FILTER (WHERE a.status = 'present'), 0)::float AS event_hours,
-                    COUNT(*) FILTER (WHERE a.status = 'present')::integer AS attendances,
-                    COUNT(*) FILTER (WHERE a.status IN ('registered', 'present'))::integer AS registrations
+                    COALESCE(SUM(hours) FILTER (WHERE source = 'event'), 0)::float AS event_hours,
+                    COALESCE(SUM(hours) FILTER (WHERE source = 'task'), 0)::float AS task_hours,
+                    COUNT(*) FILTER (WHERE source = 'event')::integer AS attendances
+                FROM credited
+            ),
+            att AS (
+                SELECT COUNT(*) FILTER (WHERE a.status IN ('registered', 'present'))::integer AS registrations
                 FROM attendance a
-                JOIN events e ON e.event_id = a.event_id AND e.is_deleted = FALSE
+                JOIN events e ON e.event_id = a.event_id AND ${COUNTS_IN_STATISTICS}
             ),
             cert AS (
                 SELECT
@@ -39,28 +42,18 @@ const impactSummary = async (db) =>
             vol AS (
                 SELECT
                     COUNT(*)::integer AS total_volunteers,
-                    COUNT(*) FILTER (WHERE
-                        EXISTS (
-                            SELECT 1 FROM attendance a
-                            JOIN events e ON e.event_id = a.event_id AND e.is_deleted = FALSE
-                            WHERE a.volunteer_id = u.user_id AND a.status = 'present'
-                        )
-                        OR EXISTS (
-                            SELECT 1 FROM tasks t
-                            WHERE t.assigned_to = u.user_id AND t.status = 'completed' AND t.is_deleted = FALSE
-                        )
-                    )::integer AS active_volunteers
+                    COUNT(*) FILTER (WHERE u.user_id IN (SELECT user_id FROM credited))::integer AS active_volunteers
                 FROM users u WHERE u.role = 'volunteer' AND u.is_active = TRUE
             )
             SELECT
-                att.event_hours, tk.task_hours,
+                hrs.event_hours, hrs.task_hours,
                 vol.total_volunteers, vol.active_volunteers,
                 ev.events_created, ev.events_completed, ev.events_active,
                 tk.tasks_created, tk.tasks_completed,
-                att.attendances, att.registrations,
+                hrs.attendances, att.registrations,
                 cert.certificates, cert.master_certificates, cert.event_certificates, cert.task_certificates,
                 (SELECT COUNT(*)::integer FROM user_badges ub JOIN users u ON u.user_id = ub.user_id WHERE u.is_active = TRUE) AS badges
-            FROM ev, tk, att, cert, vol`)
+            FROM ev, tk, hrs, att, cert, vol`)
     ).rows[0];
 
 const impactByCategory = async (db) =>
@@ -69,8 +62,8 @@ const impactByCategory = async (db) =>
             SELECT e.category, COUNT(DISTINCT e.event_id)::integer AS events_count,
                    COALESCE(SUM(a.hours_logged), 0)::float AS hours_logged,
                    COUNT(a.attendance_id)::integer AS volunteer_participations
-            FROM events e LEFT JOIN attendance a ON a.event_id = e.event_id AND a.status = 'present'
-            WHERE e.is_deleted = FALSE AND (e.status = 'published' OR e.completed_at IS NOT NULL OR a.attendance_id IS NOT NULL)
+            FROM events e LEFT JOIN attendance a ON a.event_id = e.event_id AND a.status = 'present' AND a.hours_logged > 0
+            WHERE ${COUNTS_IN_STATISTICS} AND (e.status = 'published' OR e.completed_at IS NOT NULL OR a.attendance_id IS NOT NULL)
             GROUP BY e.category ORDER BY hours_logged DESC, events_count DESC, e.category`)
     ).rows;
 
@@ -94,7 +87,7 @@ const adminOverview = async (db) =>
                     COUNT(*) FILTER (WHERE status = 'published' AND CURRENT_TIMESTAMP < ${EVENT_END})::integer AS upcoming_published_events,
                     COUNT(*) FILTER (WHERE status = 'published' AND CURRENT_TIMESTAMP >= ${EVENT_END})::integer AS events_awaiting_completion,
                     COUNT(*) FILTER (WHERE status = 'draft')::integer AS action_required_drafts
-                FROM events e WHERE e.is_deleted = FALSE
+                FROM events e WHERE ${COUNTS_IN_STATISTICS}
             ),
             usr AS (
                 SELECT
@@ -105,7 +98,7 @@ const adminOverview = async (db) =>
             SELECT
                 usr.total_active_volunteers,
                 usr.new_volunteers_this_month,
-                ((${EVENT_HOURS_SQL}) + (${TASK_HOURS_SQL}))::numeric(10,2) AS total_seva_hours,
+                (SELECT COALESCE(SUM(hours), 0) FROM credited_activities)::numeric(10,2) AS total_seva_hours,
                 ev.total_completed_events,
                 ev.upcoming_published_events,
                 ev.events_awaiting_completion,

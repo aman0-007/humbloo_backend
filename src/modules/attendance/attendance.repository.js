@@ -54,6 +54,12 @@ const promoteOldestWaitlisted = async (db, eventId, places) =>
 
 const setManualHours = (db, enabled) => db.query(`SELECT set_config('sevalog.manual_hours', $1, true)`, [enabled ? 'on' : 'off']);
 
+const hasPresent = async (db, eventId) =>
+    (await db.query(`SELECT 1 FROM attendance WHERE event_id = $1 AND status = 'present' LIMIT 1`, [eventId])).rowCount > 0;
+
+/** Call before changing many attendance rows of an event; see lock_event_awards in migration 0002. */
+const lockAwards = (db, eventId) => db.query('SELECT lock_event_awards($1)', [eventId]);
+
 const roster = async (db, eventId) =>
     (
         await db.query(
@@ -66,5 +72,5 @@ const roster = async (db, eventId) =>
     ).rows;
 
 module.exports = {
-    lockForVolunteer, lockById, signUp, update, setManualHours, setStatusForEvent, checkOutRemaining, promoteOldestWaitlisted, roster,
+    lockForVolunteer, lockById, signUp, update, setManualHours, setStatusForEvent, checkOutRemaining, promoteOldestWaitlisted, hasPresent, lockAwards, roster,
 };

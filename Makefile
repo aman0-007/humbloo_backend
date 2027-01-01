@@ -4,7 +4,7 @@
 # Targets that start with "docker-" use the database inside Docker Compose.
 .DEFAULT_GOAL := help
 .PHONY: help setup dev lint test test-unit test-integration docs \
-        db-up db-down db-status db-baseline db-reset db-new db-seed admin \
+        db-up db-down db-status db-reset db-new db-seed admin \
         docker-up docker-up-web docker-down docker-logs docker-migrate docker-rollback docker-status docker-seed docker-psql docker-wipe
 
 n ?=
@@ -42,9 +42,6 @@ db-down: ## Revert the last migration (n=3 for the last three)
 
 db-status: ## Show which migrations are applied
 	node scripts/migrate.js status
-
-db-baseline: ## Adopt a database created with the old SQL files (n=2)
-	node scripts/migrate.js baseline $(n)
 
 db-reset: ## DELETE ALL DATA and rebuild the schema (needs force=1)
 	@test "$(force)" = "1" || { echo "This deletes all data. Run: make db-reset force=1"; exit 1; }

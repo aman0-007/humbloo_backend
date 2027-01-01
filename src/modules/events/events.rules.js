@@ -5,8 +5,15 @@ const { HOUR, DAY, MINUTE, istDate, istInstant } = require('../../common/time');
 const CHECKIN_OPENS_BEFORE = 30 * MINUTE;
 const CHECKOUT_CLOSES_AFTER = 2 * HOUR;
 
+/** With a deadline in the past nobody could sign up. */
+function assertDeadlineAhead(event, now = new Date()) {
+    if (event.registration_deadline && new Date(event.registration_deadline) <= now) {
+        throw badRequest('Registration deadline cannot be in the past.');
+    }
+}
+
 /** Check a complete event (for updates: current values merged with the changes). */
-function assertValidEvent(event, { mustBeInFuture = true, now = new Date() } = {}) {
+function assertValidEvent(event, { mustBeInFuture = true, deadlineChanged = true, now = new Date() } = {}) {
     if (mustBeInFuture && event.event_date < istDate(now)) throw badRequest('Event date cannot be in the past.');
 
     const start = istInstant(event.event_date, event.start_time);
@@ -16,6 +23,7 @@ function assertValidEvent(event, { mustBeInFuture = true, now = new Date() } = {
     if (event.registration_deadline && new Date(event.registration_deadline) >= start) {
         throw badRequest('Registration deadline must be before event start time.');
     }
+    if (deadlineChanged) assertDeadlineAhead(event, now);
 
     const min = event.min_volunteers ?? 1;
     const { volunteers_needed: needed, max_volunteers: max } = event;
@@ -61,4 +69,4 @@ function registrationStatus(event, now = new Date()) {
     return 'Closes soon';
 }
 
-module.exports = { CHECKIN_OPENS_BEFORE, assertValidEvent, assertQrWindow, assertCheckoutWindow, registrationStatus };
+module.exports = { CHECKIN_OPENS_BEFORE, assertValidEvent, assertDeadlineAhead, assertQrWindow, assertCheckoutWindow, registrationStatus };

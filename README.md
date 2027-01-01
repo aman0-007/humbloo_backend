@@ -1,6 +1,6 @@
 # Sevalog API
 
-Backend of the Chembur Samithi seva management system: Node.js 22, Express 5, PostgreSQL 16.
+Backend of the Chembur Samithi seva management system: Node.js 24, Express 5, PostgreSQL 16.
 The website lives in the [sevalog](https://github.com/aman0-007/sevalog) repository.
 
 Upgrading an installation from before version 2? Read [docs/UPGRADE.md](docs/UPGRADE.md) first.
@@ -59,7 +59,7 @@ route -> [rate limit] -> [authenticate / role / verified email] -> validate (*.s
 - **repository**: SQL. The first argument is the pool or a transaction client.
 - `*.rules.js`: rules without database access, easy to unit test.
 
-Very simple modules (community, gallery) skip the service. Hours, badges and certificates are calculated by database triggers, see [docs/database-schema.md](docs/database-schema.md).
+Very simple modules (community) skip the service. Hours, badges and certificates are calculated by database triggers, see [docs/database-schema.md](docs/database-schema.md).
 
 ### Add an endpoint
 
@@ -79,7 +79,6 @@ Each change is a pair of files, `NNNN_name.up.sql` and `NNNN_name.down.sql`. App
 | Revert the last three | `make db-down n=3` | `make docker-rollback n=3` | `npm run db:down -- 3` |
 | Show what is applied | `make db-status` | `make docker-status` | `npm run db:status` |
 | Create a new pair of files | `make db-new name=add_x` | | `npm run db:create -- add_x` |
-| Adopt an old database | `make db-baseline n=2` | | `npm run db:baseline -- 2` |
 
 Never edit a migration that was already applied somewhere; the command refuses to continue when it notices. Add a new one.
 Reverting can delete data (0001 deletes everything), so make a backup first: `pg_dump "$DATABASE_URL" -Fc -f backup.dump`.
@@ -105,7 +104,7 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 --single-transaction -f migrations/0003_
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 --single-transaction -f migrations/0003_seed_data.down.sql -c "DELETE FROM schema_migrations WHERE version = 3"
 ```
 
-`schema_migrations` is created by the first `db:up` or `db:baseline`.
+`schema_migrations` is created by the first `db:up`.
 
 ## Tests
 

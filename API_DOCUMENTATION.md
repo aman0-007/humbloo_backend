@@ -1,17 +1,18 @@
 # Chembur Samithi Seva – Complete Backend API Reference
 
-> Reference manual covering all **60 router API endpoints** grouped by audience (**Public**, **Auth**, **Volunteer**, and **Admin**).
+> Reference manual covering all **56 router API endpoints** grouped by audience (**Public**, **Auth**, **Volunteer**, and **Admin**).
 > Generated automatically from `docs/openapi/*.yaml`.
 
 ---
 
 ## Table of Contents
 1. [Global Architectural Conventions](#1-global-architectural-conventions)
-2. [Public Endpoints (Guest / Unauthenticated)](#2-public-endpoints-guest--unauthenticated) (8 endpoints)
+2. [Public Endpoints (Guest / Unauthenticated)](#2-public-endpoints-guest--unauthenticated) (6 endpoints)
 3. [Authentication & Session Endpoints](#3-authentication--session-endpoints) (9 endpoints)
 4. [Volunteer Portal Endpoints (Role: volunteer)](#4-volunteer-portal-endpoints-role-volunteer) (15 endpoints)
-5. [Admin Management Endpoints (Role: admin)](#5-admin-management-endpoints-role-admin) (28 endpoints)
+5. [Admin Management Endpoints (Role: admin)](#5-admin-management-endpoints-role-admin) (26 endpoints)
 6. [Response Codes & Standard Error Matrix](#6-response-codes--standard-error-matrix)
+7. [Returned Objects](#7-returned-objects)
 
 ---
 
@@ -22,7 +23,7 @@
 - **Interactive Swagger UI**: `/api/api-docs` (also mounted at `/api-docs`; `/` and `/api` redirect to `/api/api-docs`)
 - **OpenAPI Specification**: `/api/openapi.json`
 - **Health / Readiness**: `GET /api/health` (`/health`), `GET /api/ready` (`/ready`)
-- **Default JSON body limit**: `100kb` (`3mb` on `POST /api/admin/gallery`)
+- **Default JSON body limit**: `100kb`
 
 ### 1.2 Authentication (Bearer Token or Session Cookie)
 Protected endpoints accept either:
@@ -39,7 +40,7 @@ Protected endpoints accept either:
   "data": { ... }
 }
 ```
-Exceptions: `GET /api/volunteer/events` adds top-level `count`; certificate verification/download add top-level `status: "Valid"`; `GET /api/public/gallery/{id}/image` returns raw image bytes.
+Exceptions: `GET /api/volunteer/events` adds top-level `count`; certificate verification/download add top-level `status: "Valid"`.
 
 #### Standard Error Response (`400`, `401`, `403`, `404`, `409`, `410`, `413`, `415`, `429`, `500`, `503`)
 ```json
@@ -67,7 +68,7 @@ Validation errors also include an `errors` array describing each invalid field.
 - **URL / Query Parameters**: None
 - **Request Body**: None
 - **Expected HTTP Status Codes**:
-  - **`200`**: Successfully retrieved the latest event (or null if none scheduled)
+  - **`200`**: Successfully retrieved the latest event (or null if none scheduled) — `data`: [PublicEvent](#publicevent) or `null`
   - **`500`**: Server error
 
 ---
@@ -85,7 +86,7 @@ Validation errors also include an `errors` array describing each invalid field.
   - `offset` (In: `query`, Type: `integer` *(Optional)*) — No description
 - **Request Body**: None
 - **Expected HTTP Status Codes**:
-  - **`200`**: A paginated list of upcoming events
+  - **`200`**: A paginated list of upcoming events — `data`: list of [PublicEventCard](#publiceventcard)
   - **`500`**: Server error
 
 ---
@@ -101,7 +102,7 @@ Validation errors also include an `errors` array describing each invalid field.
   - `id` (In: `path`, Type: `string` *(Required)* [format: `uuid`]) — The unique identifier of the event
 - **Request Body**: None
 - **Expected HTTP Status Codes**:
-  - **`200`**: Event details retrieved successfully
+  - **`200`**: Event details retrieved successfully — `data`: [PublicEvent](#publicevent)
   - **`400`**: Invalid event ID format (must be a valid UUID)
   - **`404`**: Event not found or unavailable
   - **`500`**: Server error
@@ -119,7 +120,7 @@ Validation errors also include an `errors` array describing each invalid field.
   - `id` (In: `path`, Type: `string` *(Required)* [format: `uuid`]) — The unique certificate UUID
 - **Request Body**: None
 - **Expected HTTP Status Codes**:
-  - **`200`**: Certificate details (with top-level status "Valid")
+  - **`200`**: Certificate details (with top-level status "Valid") — `data`: [VerifiedCertificate](#verifiedcertificate)
   - **`400`**: Validation error
   - **`404`**: Not found (CERTIFICATE_NOT_FOUND)
   - **`410`**: Certificate has been revoked (CERTIFICATE_REVOKED)
@@ -137,7 +138,7 @@ Validation errors also include an `errors` array describing each invalid field.
   - `id` (In: `path`, Type: `string` *(Required)* [format: `uuid`]) — The unique certificate UUID
 - **Request Body**: None
 - **Expected HTTP Status Codes**:
-  - **`200`**: Certificate details (with top-level status "Valid")
+  - **`200`**: Certificate details (with top-level status "Valid") — `data`: [CertificateDownload](#certificatedownload)
   - **`400`**: Validation error
   - **`404`**: Not found (CERTIFICATE_NOT_FOUND)
   - **`410`**: Certificate has been revoked (CERTIFICATE_REVOKED)
@@ -154,39 +155,9 @@ Validation errors also include an `errors` array describing each invalid field.
 - **URL / Query Parameters**: None
 - **Request Body**: None
 - **Expected HTTP Status Codes**:
-  - **`200`**: Successfully retrieved public impact metrics
+  - **`200`**: Successfully retrieved public impact metrics — `data`: [ImpactStats](#impactstats)
   - **`500`**: Internal Server Error / Database computation failure
   - **`503`**: Service Unavailable / Database maintenance or connection timeout
-
----
-
-### `GET /api/public/gallery`
-
-**Summary**: List community gallery posts
-
-- **Authentication**: None (Public)
-- **URL / Query Parameters**:
-  - `limit` (In: `query`, Type: `integer` *(Optional)* [default: `12`, min: `1`, max: `60`]) — No description
-  - `offset` (In: `query`, Type: `integer` *(Optional)* [default: `0`, min: `0`]) — No description
-- **Request Body**: None
-- **Expected HTTP Status Codes**:
-  - **`200`**: Posts, newest first. image_path is relative to the API base URL.
-
----
-
-### `GET /api/public/gallery/{id}/image`
-
-**Summary**: Get the image of a gallery post
-
-- **Authentication**: None (Public)
-- **URL / Query Parameters**:
-  - `id` (In: `path`, Type: `string` *(Required)* [format: `uuid`]) — No description
-- **Request Body**: None
-- **Expected HTTP Status Codes**:
-  - **`200`**: The image
-  - **`304`**: Not Modified (ETag matched)
-  - **`400`**: Invalid gallery post ID format
-  - **`404`**: Not found
 
 ---
 
@@ -227,7 +198,7 @@ Validation errors also include an `errors` array describing each invalid field.
   - `password` (`string` *(Required)* [minLength: `8`, maxLength: `72`]) — At least 8 characters and at most 72 UTF-8 bytes.
   - `phoneNumber` (`string` *(Optional)* [nullable])
 - **Expected HTTP Status Codes**:
-  - **`201`**: Account created; sets sevalog_session cookie and returns token and user
+  - **`201`**: Account created; sets sevalog_session cookie and returns token and user — `data`: [Session](#session)
   - **`400`**: Validation error
   - **`409`**: Conflict with an existing record
   - **`429`**: Too many attempts
@@ -247,7 +218,7 @@ Validation errors also include an `errors` array describing each invalid field.
   - `email` (`string` *(Required)* [minLength: `1`, maxLength: `255`])
   - `password` (`string` *(Required)* [minLength: `1`])
 - **Expected HTTP Status Codes**:
-  - **`200`**: Returns token and user, and sets sevalog_session cookie
+  - **`200`**: Returns token and user, and sets sevalog_session cookie — `data`: [Session](#session)
   - **`400`**: Validation error
   - **`401`**: Invalid email or password (INVALID_CREDENTIALS)
   - **`429`**: Too many attempts
@@ -316,7 +287,7 @@ Validation errors also include an `errors` array describing each invalid field.
   - `currentPassword` (`string` *(Required)* [minLength: `1`])
   - `newPassword` (`string` *(Required)* [minLength: `8`, maxLength: `72`]) — At least 8 characters and at most 72 UTF-8 bytes.
 - **Expected HTTP Status Codes**:
-  - **`200`**: Password changed, returns a new token and refreshes cookie
+  - **`200`**: Password changed, returns a new token and refreshes cookie — `data`: [NewToken](#newtoken)
   - **`400`**: Validation error or incorrect current password
   - **`401`**: Not logged in, or session expired
   - **`403`**: Origin rejected on cookie auth (ORIGIN_REJECTED)
@@ -372,7 +343,7 @@ Validation errors also include an `errors` array describing each invalid field.
 - **URL / Query Parameters**: None
 - **Request Body**: None
 - **Expected HTTP Status Codes**:
-  - **`200`**: Current user session retrieved successfully
+  - **`200`**: Current user session retrieved successfully — `data`: [CurrentUser](#currentuser)
   - **`401`**: Missing, invalid, expired, or revoked session token
   - **`404`**: User account not found or deactivated
   - **`500`**: Server error retrieving user session
@@ -393,8 +364,9 @@ Validation errors also include an `errors` array describing each invalid field.
 - **URL / Query Parameters**: None
 - **Request Body**: None
 - **Expected HTTP Status Codes**:
-  - **`200`**: Profile data retrieved successfully
+  - **`200`**: Profile data retrieved successfully — `data`: [VolunteerProfile](#volunteerprofile)
   - **`401`**: Unauthorized
+  - **`403`**: Volunteer role required
   - **`404`**: Profile not found
   - **`500`**: Server error
 
@@ -430,9 +402,10 @@ Validation errors also include an `errors` array describing each invalid field.
   - `languagesSpoken` (`array<string>` *(Optional)*)
   - `interestedActivities` (`array<string>` *(Optional)*)
 - **Expected HTTP Status Codes**:
-  - **`200`**: Profile updated
+  - **`200`**: Profile updated — `data`: [AccountSummary](#accountsummary)
   - **`400`**: Validation error
   - **`401`**: Not logged in, or session expired
+  - **`403`**: Volunteer role required
 
 ---
 
@@ -446,7 +419,7 @@ Validation errors also include an `errors` array describing each invalid field.
 - **URL / Query Parameters**: None
 - **Request Body**: None
 - **Expected HTTP Status Codes**:
-  - **`200`**: Dashboard data retrieved successfully
+  - **`200`**: Dashboard data retrieved successfully — `data`: [VolunteerDashboard](#volunteerdashboard)
   - **`401`**: Unauthorized
   - **`500`**: Server error
 
@@ -463,7 +436,7 @@ Validation errors also include an `errors` array describing each invalid field.
   - `limit` (In: `query`, Type: `integer` *(Optional)* [default: `15`, max: `100`]) — No description
 - **Request Body**: None
 - **Expected HTTP Status Codes**:
-  - **`200`**: Feed retrieved successfully
+  - **`200`**: Feed retrieved successfully — `data`: list of [FeedEntry](#feedentry)
   - **`401`**: Unauthorized
   - **`500`**: Server error
 
@@ -481,7 +454,7 @@ Validation errors also include an `errors` array describing each invalid field.
   - `limit` (In: `query`, Type: `integer` *(Optional)* [default: `10`]) — Maximum number of volunteers to return
 - **Request Body**: None
 - **Expected HTTP Status Codes**:
-  - **`200`**: Leaderboard retrieved successfully
+  - **`200`**: Leaderboard retrieved successfully — `data`: list of [LeaderboardEntry](#leaderboardentry)
   - **`400`**: Invalid filter type provided
   - **`401`**: Unauthorized
   - **`500`**: Server error
@@ -498,7 +471,7 @@ Validation errors also include an `errors` array describing each invalid field.
 - **URL / Query Parameters**: None
 - **Request Body**: None
 - **Expected HTTP Status Codes**:
-  - **`200`**: List of events retrieved successfully
+  - **`200`**: List of events retrieved successfully — `data`: list of [VolunteerEvent](#volunteerevent)
   - **`401`**: Unauthorized
   - **`403`**: Forbidden (Volunteer role required)
   - **`500`**: Server error
@@ -516,7 +489,7 @@ Validation errors also include an `errors` array describing each invalid field.
   - `id` (In: `path`, Type: `string` *(Required)* [format: `uuid`]) — Event UUID
 - **Request Body**: None
 - **Expected HTTP Status Codes**:
-  - **`200`**: Registered, or waitlisted when event is at capacity
+  - **`200`**: Registered, or waitlisted when event is at capacity — `data`: [Attendance](#attendance)
   - **`400`**: Deadline passed, event started/unavailable, already registered/waitlisted, or attendance already marked
   - **`401`**: Unauthorized
   - **`403`**: Volunteer role required, or email address not verified (EMAIL_NOT_VERIFIED)
@@ -557,7 +530,7 @@ Validation errors also include an `errors` array describing each invalid field.
 - **JSON Request Body Parameters**:
   - `token` (`string` *(Required)* [minLength: `1`, maxLength: `4000`]) — Content of the scanned QR code
 - **Expected HTTP Status Codes**:
-  - **`200`**: Success
+  - **`200`**: Success — `data`: [Attendance](#attendance)
   - **`400`**: Validation error or invalid/expired QR code
   - **`401`**: Not logged in, or session expired
   - **`403`**: Forbidden (Volunteer role required)
@@ -577,7 +550,7 @@ Validation errors also include an `errors` array describing each invalid field.
 - **JSON Request Body Parameters**:
   - `token` (`string` *(Required)* [minLength: `1`, maxLength: `4000`]) — Content of the scanned QR code
 - **Expected HTTP Status Codes**:
-  - **`200`**: Success
+  - **`200`**: Success — `data`: [Attendance](#attendance)
   - **`400`**: Validation error or invalid/expired QR code
   - **`401`**: Not logged in, or session expired
   - **`403`**: Forbidden (Volunteer role required)
@@ -595,7 +568,7 @@ Validation errors also include an `errors` array describing each invalid field.
 - **URL / Query Parameters**: None
 - **Request Body**: None
 - **Expected HTTP Status Codes**:
-  - **`200`**: Certificates retrieved successfully
+  - **`200`**: Certificates retrieved successfully — `data`: list of [Certificate](#certificate)
   - **`401`**: Unauthorized
   - **`403`**: Forbidden (Volunteer role required)
   - **`500`**: Server error
@@ -613,7 +586,7 @@ Validation errors also include an `errors` array describing each invalid field.
   - `id` (In: `path`, Type: `string` *(Required)* [format: `uuid`]) — Certificate UUID
 - **Request Body**: None
 - **Expected HTTP Status Codes**:
-  - **`200`**: Certificate data retrieved successfully
+  - **`200`**: Certificate data retrieved successfully — `data`: [Certificate](#certificate)
   - **`400`**: Invalid certificate ID format
   - **`401`**: Unauthorized
   - **`403`**: Forbidden (Volunteer role required)
@@ -634,7 +607,7 @@ Validation errors also include an `errors` array describing each invalid field.
   - `offset` (In: `query`, Type: `integer` *(Optional)* [default: `0`, min: `0`]) — Number of tasks to skip
 - **Request Body**: None
 - **Expected HTTP Status Codes**:
-  - **`200`**: Tasks retrieved successfully with pagination metadata
+  - **`200`**: Tasks retrieved successfully with pagination metadata — `data`: list of [TaskListItem](#tasklistitem)
   - **`401`**: Unauthorized
   - **`403`**: Forbidden (Volunteer role required)
   - **`500`**: Server error
@@ -655,7 +628,7 @@ Validation errors also include an `errors` array describing each invalid field.
   - `status` (`string` *(Required)* [Allowed: `in_progress`, `pending_verification`])
   - `volunteer_remarks` (`string` *(Optional)* [nullable, maxLength: `2000`])
 - **Expected HTTP Status Codes**:
-  - **`200`**: Task updated successfully
+  - **`200`**: Task updated successfully — `data`: [Task](#task)
   - **`400`**: Invalid status or task is already completed/cancelled
   - **`401`**: Unauthorized
   - **`403`**: Unauthorized (task not assigned to this volunteer)
@@ -675,7 +648,7 @@ Validation errors also include an `errors` array describing each invalid field.
   - `id` (In: `path`, Type: `string` *(Required)* [format: `uuid`]) — Task UUID
 - **Request Body**: None
 - **Expected HTTP Status Codes**:
-  - **`200`**: Task details retrieved successfully
+  - **`200`**: Task details retrieved successfully — `data`: [TaskDetails](#taskdetails)
   - **`400`**: Invalid task ID format
   - **`401`**: Unauthorized
   - **`403`**: Forbidden (Volunteer role required)
@@ -698,7 +671,7 @@ Validation errors also include an `errors` array describing each invalid field.
 - **URL / Query Parameters**: None
 - **Request Body**: None
 - **Expected HTTP Status Codes**:
-  - **`200`**: Dashboard stats retrieved successfully
+  - **`200`**: Dashboard stats retrieved successfully — `data`: [AdminDashboard](#admindashboard)
   - **`401`**: Unauthorized
   - **`403`**: Forbidden (Admin role required)
   - **`500`**: Server error
@@ -731,7 +704,7 @@ Validation errors also include an `errors` array describing each invalid field.
   - `max_volunteers` (`integer` *(Optional)* [nullable]) — Empty means no limit. Extra volunteers go to the waitlist.
   - `registration_deadline` (`string` *(Optional)* [nullable, format: `date-time`])
 - **Expected HTTP Status Codes**:
-  - **`201`**: Event created successfully
+  - **`201`**: Event created successfully — `data`: [Event](#event)
   - **`400`**: Validation error or missing fields
   - **`401`**: Unauthorized
   - **`403`**: Forbidden (Admin role required)
@@ -757,7 +730,8 @@ Validation errors also include an `errors` array describing each invalid field.
   - `offset` (In: `query`, Type: `integer` *(Optional)*) — No description
 - **Request Body**: None
 - **Expected HTTP Status Codes**:
-  - **`200`**: Events retrieved successfully
+  - **`200`**: Events retrieved successfully — `data`: list of [EventListItem](#eventlistitem)
+  - **`400`**: Invalid filter value
   - **`401`**: Unauthorized
   - **`403`**: Forbidden (Admin role required)
   - **`500`**: Server error
@@ -768,14 +742,14 @@ Validation errors also include an `errors` array describing each invalid field.
 
 **Summary**: Publish a draft event
 
-**Description**: Transitions a draft event to published status so volunteers can view and register.
+**Description**: Makes a draft public and opens registration. Refused when the event has already started or its registration deadline has passed.
 
 - **Authentication**: Bearer token or `sevalog_session` cookie (Admin)
 - **URL / Query Parameters**:
   - `id` (In: `path`, Type: `string` *(Required)* [format: `uuid`]) — Event UUID
 - **Request Body**: None
 - **Expected HTTP Status Codes**:
-  - **`200`**: Event published successfully
+  - **`200`**: Event published successfully — `data`: [Event](#event)
   - **`400`**: Invalid status transition
   - **`401`**: Unauthorized
   - **`403`**: Forbidden (Admin role required)
@@ -788,7 +762,7 @@ Validation errors also include an `errors` array describing each invalid field.
 
 **Summary**: Update event details
 
-**Description**: Only the fields that are sent are changed.
+**Description**: Only the fields that are sent are changed. Draft and published events only. The date and start time are fixed once somebody has checked in.
 
 - **Authentication**: Bearer token or `sevalog_session` cookie (Admin)
 - **Content-Type**: `application/json`
@@ -811,7 +785,7 @@ Validation errors also include an `errors` array describing each invalid field.
   - `max_volunteers` (`integer` *(Optional)* [nullable, min: `1`, max: `100000`]) — Empty string or null means no limit. Extra volunteers go to the waitlist.
   - `registration_deadline` (`string` *(Optional)* [nullable, format: `date-time`])
 - **Expected HTTP Status Codes**:
-  - **`200`**: Event updated successfully
+  - **`200`**: Event updated successfully — `data`: [Event](#event)
   - **`400`**: Invalid status, past schedule/deadline, or invalid fields
   - **`401`**: Unauthorized
   - **`403`**: Forbidden (Admin role required)
@@ -824,14 +798,14 @@ Validation errors also include an `errors` array describing each invalid field.
 
 **Summary**: Soft-delete an event
 
-**Description**: Flags an event as deleted, withdraws active volunteers, and checks out any currently checked-in volunteers.
+**Description**: Hides the event. A completed event keeps the hours, badges and certificates of its volunteers. An open event is cancelled, everybody is withdrawn, and hours logged there no longer count.
 
 - **Authentication**: Bearer token or `sevalog_session` cookie (Admin)
 - **URL / Query Parameters**:
   - `id` (In: `path`, Type: `string` *(Required)* [format: `uuid`]) — No description
 - **Request Body**: None
 - **Expected HTTP Status Codes**:
-  - **`200`**: Event successfully removed
+  - **`200`**: Event successfully removed — `data`: [Event](#event)
   - **`400`**: Invalid event ID format
   - **`401`**: Unauthorized
   - **`403`**: Forbidden (Admin role required)
@@ -851,7 +825,7 @@ Validation errors also include an `errors` array describing each invalid field.
   - `id` (In: `path`, Type: `string` *(Required)* [format: `uuid`]) — No description
 - **Request Body**: None
 - **Expected HTTP Status Codes**:
-  - **`200`**: Event details retrieved successfully
+  - **`200`**: Event details retrieved successfully — `data`: [EventDetails](#eventdetails)
   - **`400`**: Invalid event ID format
   - **`401`**: Unauthorized
   - **`403`**: Forbidden (Admin role required)
@@ -864,14 +838,14 @@ Validation errors also include an `errors` array describing each invalid field.
 
 **Summary**: Complete an event
 
-**Description**: Marks a published event as completed after its end time, flags registered volunteers as absent, withdraws waitlisted volunteers, and checks out remaining present volunteers at the scheduled end time.
+**Description**: Possible after the end time. Registered volunteers who did not come become absent, the waitlist is withdrawn, open check-ins are closed at the end time, and every present volunteer with hours gets an event certificate.
 
 - **Authentication**: Bearer token or `sevalog_session` cookie (Admin)
 - **URL / Query Parameters**:
   - `id` (In: `path`, Type: `string` *(Required)* [format: `uuid`]) — No description
 - **Request Body**: None
 - **Expected HTTP Status Codes**:
-  - **`200`**: Event completed successfully
+  - **`200`**: Event completed successfully — `data`: [Event](#event)
   - **`400`**: Event not finished yet or invalid status
   - **`401`**: Unauthorized
   - **`403`**: Forbidden (Admin role required)
@@ -884,14 +858,14 @@ Validation errors also include an `errors` array describing each invalid field.
 
 **Summary**: Cancel an event
 
-**Description**: Cancels a draft or published event, withdraws registered/waitlisted/absent volunteers, and checks out remaining present volunteers.
+**Description**: Cancels a draft or published event and withdraws registered, waitlisted and absent volunteers. Volunteers who had already checked in keep their hours up to now, without a certificate.
 
 - **Authentication**: Bearer token or `sevalog_session` cookie (Admin)
 - **URL / Query Parameters**:
   - `id` (In: `path`, Type: `string` *(Required)* [format: `uuid`]) — No description
 - **Request Body**: None
 - **Expected HTTP Status Codes**:
-  - **`200`**: Event cancelled successfully
+  - **`200`**: Event cancelled successfully — `data`: [Event](#event)
   - **`400`**: Invalid status
   - **`401`**: Unauthorized
   - **`403`**: Forbidden (Admin role required)
@@ -911,7 +885,7 @@ Validation errors also include an `errors` array describing each invalid field.
   - `id` (In: `path`, Type: `string` *(Required)* [format: `uuid`]) — No description
 - **Request Body**: None
 - **Expected HTTP Status Codes**:
-  - **`200`**: Event archived successfully
+  - **`200`**: Event archived successfully — `data`: [Event](#event)
   - **`400`**: Invalid status
   - **`401`**: Unauthorized
   - **`403`**: Forbidden (Admin role required)
@@ -924,7 +898,7 @@ Validation errors also include an `errors` array describing each invalid field.
 
 **Summary**: Update attendance by event ID and registration ID
 
-**Description**: Only the fields that are sent are changed; a null time is cleared.
+**Description**: Only the fields that are sent are changed; a null time is cleared. Volunteers can be marked present from 30 minutes before the start; times cannot be in the future and must be within 12 hours of the event; "registered" needs a free place and a published event. Corrections also update or take back hours, badges and certificates. Finds the row by registration ID.
 
 - **Authentication**: Bearer token or `sevalog_session` cookie (Admin)
 - **Content-Type**: `application/json`
@@ -938,7 +912,7 @@ Validation errors also include an `errors` array describing each invalid field.
   - `hours_logged` (`number` *(Optional)* [min: `0`, max: `24`]) — Overrides the hours calculated from the times.
   - `admin_remarks` (`string` *(Optional)* [nullable, maxLength: `1000`])
 - **Expected HTTP Status Codes**:
-  - **`200`**: Attendance record updated successfully
+  - **`200`**: Attendance record updated successfully — `data`: [Attendance](#attendance)
   - **`400`**: Invalid UUID format, invalid status enum, or no update fields provided
   - **`401`**: Unauthorized
   - **`403`**: Forbidden (Admin privileges required)
@@ -951,7 +925,7 @@ Validation errors also include an `errors` array describing each invalid field.
 
 **Summary**: Manual attendance override
 
-**Description**: Allows admins to manually modify attendance statuses, override hours, or add remarks. Returns the updated attendance row in `data`.
+**Description**: Only the fields that are sent are changed; a null time is cleared. Volunteers can be marked present from 30 minutes before the start; times cannot be in the future and must be within 12 hours of the event; "registered" needs a free place and a published event. Corrections also update or take back hours, badges and certificates. Finds the row by volunteer ID.
 
 - **Authentication**: Bearer token or `sevalog_session` cookie (Admin)
 - **Content-Type**: `application/json`
@@ -965,7 +939,7 @@ Validation errors also include an `errors` array describing each invalid field.
   - `hours_logged` (`number` *(Optional)* [min: `0`, max: `24`]) — Overrides the hours calculated from the times.
   - `admin_remarks` (`string` *(Optional)* [nullable, maxLength: `1000`])
 - **Expected HTTP Status Codes**:
-  - **`200`**: Attendance updated successfully (returns updated record in `data`)
+  - **`200`**: Attendance updated successfully (returns updated record in `data`) — `data`: [Attendance](#attendance)
   - **`400`**: Invalid attendance parameters
   - **`401`**: Unauthorized
   - **`403`**: Forbidden (Admin privileges required)
@@ -990,7 +964,7 @@ Validation errors also include an `errors` array describing each invalid field.
   - `offset` (In: `query`, Type: `integer` *(Optional)* [default: `0`, min: `0`]) — No description
 - **Request Body**: None
 - **Expected HTTP Status Codes**:
-  - **`200`**: Volunteers retrieved successfully
+  - **`200`**: Volunteers retrieved successfully — `data`: list of [VolunteerListItem](#volunteerlistitem)
   - **`400`**: Invalid filter value
   - **`401`**: Unauthorized
   - **`403`**: Forbidden (Admin role required)
@@ -1009,7 +983,7 @@ Validation errors also include an `errors` array describing each invalid field.
   - `id` (In: `path`, Type: `string` *(Required)* [format: `uuid`]) — No description
 - **Request Body**: None
 - **Expected HTTP Status Codes**:
-  - **`200`**: Volunteer profile retrieved successfully
+  - **`200`**: Volunteer profile retrieved successfully — `data`: [VolunteerDetails](#volunteerdetails)
   - **`400`**: Invalid UUID format
   - **`401`**: Unauthorized
   - **`403`**: Forbidden (Admin role required)
@@ -1054,7 +1028,7 @@ Validation errors also include an `errors` array describing each invalid field.
   - `email` (`string` *(Optional)* [format: `email`, maxLength: `255`])
   - `phoneNumber` (`string` *(Optional)* [nullable])
 - **Expected HTTP Status Codes**:
-  - **`200`**: Volunteer updated
+  - **`200`**: Volunteer updated — `data`: [AccountSummary](#accountsummary)
   - **`400`**: Validation error
   - **`401`**: Not logged in, or session expired
   - **`403`**: Forbidden (FULL_ADMIN_REQUIRED)
@@ -1081,7 +1055,7 @@ Validation errors also include an `errors` array describing each invalid field.
   - `is_public` (`boolean` *(Optional)*)
   - `hours_awarded` (`number` *(Optional)*)
 - **Expected HTTP Status Codes**:
-  - **`201`**: Task created successfully
+  - **`201`**: Task created successfully — `data`: [Task](#task)
   - **`400`**: Missing title/assignee, invalid deadline, or negative hours
   - **`401`**: Unauthorized
   - **`403`**: Forbidden (Admin role required)
@@ -1104,7 +1078,7 @@ Validation errors also include an `errors` array describing each invalid field.
   - `offset` (In: `query`, Type: `integer` *(Optional)* [default: `0`]) — Number of tasks to skip
 - **Request Body**: None
 - **Expected HTTP Status Codes**:
-  - **`200`**: Tasks listed successfully
+  - **`200`**: Tasks listed successfully — `data`: list of [TaskListItem](#tasklistitem)
   - **`401`**: Unauthorized
   - **`403`**: Forbidden (Admin role required)
   - **`500`**: Server error
@@ -1122,7 +1096,7 @@ Validation errors also include an `errors` array describing each invalid field.
   - `id` (In: `path`, Type: `string` *(Required)* [format: `uuid`]) — Task UUID
 - **Request Body**: None
 - **Expected HTTP Status Codes**:
-  - **`200`**: Task details retrieved successfully
+  - **`200`**: Task details retrieved successfully — `data`: [AdminTaskDetails](#admintaskdetails)
   - **`401`**: Unauthorized
   - **`403`**: Forbidden (Admin role required)
   - **`404`**: Task not found
@@ -1149,7 +1123,7 @@ Validation errors also include an `errors` array describing each invalid field.
   - `is_public` (`boolean` *(Optional)*)
   - `hours_awarded` (`number` *(Optional)*)
 - **Expected HTTP Status Codes**:
-  - **`200`**: Task updated successfully
+  - **`200`**: Task updated successfully — `data`: [Task](#task)
   - **`400`**: Invalid status or reassignment not allowed
   - **`401`**: Unauthorized
   - **`403`**: Forbidden / Unauthorized (only task creator can modify)
@@ -1192,7 +1166,7 @@ Validation errors also include an `errors` array describing each invalid field.
   - `admin_remarks` (`string` *(Optional)*)
   - `hours_awarded` (`number` *(Optional)*) — Only used when completing. Defaults to the hours set on the task.
 - **Expected HTTP Status Codes**:
-  - **`200`**: Task status updated successfully
+  - **`200`**: Task status updated successfully — `data`: [Task](#task)
   - **`400`**: Invalid status or invalid hours
   - **`401`**: Unauthorized
   - **`403`**: Forbidden / Unauthorized (only task creator can change status)
@@ -1215,7 +1189,7 @@ Validation errors also include an `errors` array describing each invalid field.
   - `status` (`string` *(Required)* [Allowed: `in_progress`, `pending_verification`])
   - `volunteer_remarks` (`string` *(Optional)*)
 - **Expected HTTP Status Codes**:
-  - **`200`**: Progress updated successfully
+  - **`200`**: Progress updated successfully — `data`: [Task](#task)
   - **`400`**: Invalid status
   - **`401`**: Unauthorized
   - **`403`**: Forbidden / Unauthorized (only assigned user can update progress)
@@ -1236,7 +1210,7 @@ Validation errors also include an `errors` array describing each invalid field.
   - `type` (In: `query`, Type: `string` *(Optional)* [default: `"checkin"`, Allowed: `checkin`, `checkout`]) — No description
 - **Request Body**: None
 - **Expected HTTP Status Codes**:
-  - **`200`**: QR token generated successfully (TTL 30s, refresh every 25s)
+  - **`200`**: QR token generated successfully (TTL 30s, refresh every 25s) — `data`: [QrToken](#qrtoken)
   - **`400`**: Invalid time window or status
   - **`401`**: Unauthorized
   - **`403`**: Forbidden (Admin role required)
@@ -1272,48 +1246,9 @@ Validation errors also include an `errors` array describing each invalid field.
 - **URL / Query Parameters**: None
 - **Request Body**: None
 - **Expected HTTP Status Codes**:
-  - **`200`**: Admins
+  - **`200`**: Admins — `data`: list of [AdminContact](#admincontact)
   - **`401`**: Not logged in, or session expired
   - **`403`**: Not allowed for this role
-
----
-
-### `POST /api/admin/gallery`
-
-**Summary**: Publish a gallery post
-
-- **Authentication**: Bearer token or `sevalog_session` cookie (Admin)
-- **Content-Type**: `application/json`
-- **URL / Query Parameters**: None
-- **JSON Request Body Parameters**:
-  - `title` (`string` *(Required)* [minLength: `1`, maxLength: `150`])
-  - `category` (`string` *(Required)* [minLength: `1`, maxLength: `60`])
-  - `description` (`string` *(Optional)* [nullable, maxLength: `1000`])
-  - `people_reached` (`integer` *(Optional)* [nullable, default: `0`, min: `0`, max: `10000000`])
-  - `image` (`string` *(Required)*) — Data URL of a JPEG, PNG or WebP image up to 2 MB
-- **Expected HTTP Status Codes**:
-  - **`201`**: Published
-  - **`400`**: Validation error
-  - **`401`**: Not logged in, or session expired
-  - **`403`**: Not allowed for this role
-  - **`413`**: Request exceeds 3 MB limit (PAYLOAD_TOO_LARGE)
-
----
-
-### `DELETE /api/admin/gallery/{id}`
-
-**Summary**: Delete a gallery post
-
-- **Authentication**: Bearer token or `sevalog_session` cookie (Admin)
-- **URL / Query Parameters**:
-  - `id` (In: `path`, Type: `string` *(Required)* [format: `uuid`]) — No description
-- **Request Body**: None
-- **Expected HTTP Status Codes**:
-  - **`200`**: Deleted
-  - **`400`**: Invalid gallery post ID format
-  - **`401`**: Not logged in, or session expired
-  - **`403`**: Not allowed for this role
-  - **`404`**: Not found
 
 ---
 
@@ -1322,15 +1257,615 @@ Validation errors also include an `errors` array describing each invalid field.
 | HTTP Status Code | Meaning | Typical Trigger | Recommended Frontend Behavior |
 | :--- | :--- | :--- | :--- |
 | **`200 OK`** | Success | Request succeeded and returned requested data (including event registration/waitlisting). | Render components or update state with `data`. |
-| **`201 Created`** | Created | New account, event, task, or gallery post created. | Save returned record/session and navigate to the target screen. |
+| **`201 Created`** | Created | New account, event or task created. | Save returned record/session and navigate to the target screen. |
 | **`400 Bad Request`** | Validation / Rule Failure | Missing/invalid fields, invalid UUID, deadline passed, invalid status transition, bad/expired QR code. | Display validation message from `response.data.message` (and `errors` if present). |
 | **`401 Unauthorized`** | Authentication Error | Missing/invalid/expired/revoked session token or invalid login credentials. | Sign out (clear cookie via `POST /api/auth/logout` and drop any Bearer token) and redirect to `/login`. |
 | **`403 Forbidden`** | Authorization / CSRF Error | Role mismatch, `FULL_ADMIN_REQUIRED`, `EMAIL_NOT_VERIFIED`, `ORIGIN_REJECTED`, or managing a task created by another active admin. | Show access denied / verification / origin error notice. |
 | **`404 Not Found`** | Resource Missing | Event, volunteer, task, certificate, or private task unavailable. | Render 404 empty state. |
 | **`409 Conflict`** | Conflict / Duplicate | Email address or phone number is already registered (active or deactivated). | Prompt user to log in, restore account, or use another contact value. |
 | **`410 Gone`** | Revoked | Certificate existed previously but has been revoked (`CERTIFICATE_REVOKED`). | Show revoked certificate warning. |
-| **`413 Payload Too Large`** | Body Too Large | Request body exceeds `100kb` (or `3mb` for gallery upload). | Ask user to send a smaller payload/image. |
+| **`413 Payload Too Large`** | Body Too Large | Request body exceeds `100kb`. | Ask user to send a smaller payload. |
 | **`415 Unsupported Media Type`** | Unsupported Encoding | Request Content-Encoding is unsupported. | Send standard uncompressed or supported encoding. |
 | **`429 Too Many Requests`** | Rate Limited | Too many login, signup, reset, verification, or public requests (`RATE_LIMITED`). | Ask user to wait before retrying. |
 | **`500 Internal Error`** | Server Exception | Uncaught server or database error. | Show generic retry error message. |
 | **`503 Unavailable`** | Maintenance / Timeout | Database unavailable, overloaded, timed out, or transaction conflict. | Prompt user to retry shortly. |
+
+---
+
+## 7. Returned Objects
+
+Fields of the objects in `data`. "Nullable" fields are always present but can be `null`.
+
+### Pagination
+
+- `totalRecords` (`integer` *(Required)*)
+- `pageSize` (`integer` *(Required)*)
+- `currentPage` (`integer` *(Required)*)
+- `totalPages` (`integer` *(Required)*)
+
+### Error
+
+- `success` (`boolean` *(Required)* [Allowed: `false`])
+- `code` (`string` *(Required)*) — Machine-readable, e.g. VALIDATION_ERROR
+- `message` (`string` *(Required)*) — Can be shown to the user
+- `errors` (`array<object>` *(Optional)*) — Only on validation errors: every invalid field
+  - `field` (`string` *(Required)*)
+  - `message` (`string` *(Required)*)
+
+### Session
+
+- `token` (`string` *(Required)*)
+- `user` (`object` *(Required)*)
+  - `userId` (`string` *(Required)* [format: `uuid`])
+  - `firstName` (`string` *(Required)*)
+  - `lastName` (`string` *(Required)*)
+  - `email` (`string` *(Required)*)
+  - `role` (`string` *(Required)* [Allowed: `admin`, `volunteer`])
+  - `adminLevel` (`string` *(Required)* [nullable, Allowed: `full`, `coordinator`])
+  - `emailVerified` (`boolean` *(Required)*)
+
+### NewToken
+
+- `token` (`string` *(Required)*)
+
+### CurrentUser
+
+- `userId` (`string` *(Required)* [format: `uuid`])
+- `role` (`string` *(Required)* [Allowed: `admin`, `volunteer`])
+- `adminLevel` (`string` *(Required)* [nullable, Allowed: `full`, `coordinator`])
+- `emailVerified` (`boolean` *(Required)*)
+- `firstName` (`string` *(Required)*)
+- `lastName` (`string` *(Required)*)
+- `fullName` (`string` *(Required)*)
+- `email` (`string` *(Required)*)
+- `phoneNumber` (`string` *(Required)* [nullable])
+- `collegeName` (`string` *(Required)* [nullable])
+- `profession` (`string` *(Required)* [nullable])
+- `city` (`string` *(Required)* [nullable])
+- `state` (`string` *(Required)* [nullable])
+- `bloodGroup` (`string` *(Required)* [nullable, Allowed: `A+`, `A-`, `B+`, `B-`, `AB+`, `AB-`, `O+`, `O-`])
+- `isActive` (`boolean` *(Required)*)
+- `createdAt` (`string` *(Required)* [format: `date-time`])
+
+### AccountSummary
+
+- `user_id` (`string` *(Required)* [format: `uuid`])
+- `first_name` (`string` *(Required)*)
+- `last_name` (`string` *(Required)*)
+- `email` (`string` *(Required)*)
+- `phone_number` (`string` *(Required)* [nullable])
+- `email_verified_at` (`string` *(Required)* [nullable, format: `date-time`])
+- `is_active` (`boolean` *(Required)*)
+
+### VolunteerProfile
+
+- `first_name` (`string` *(Required)*)
+- `last_name` (`string` *(Required)*)
+- `email` (`string` *(Required)*)
+- `phone_number` (`string` *(Required)* [nullable])
+- `date_of_birth` (`string` *(Required)* [nullable, format: `date`])
+- `gender` (`string` *(Required)* [nullable])
+- `blood_group` (`string` *(Required)* [nullable, Allowed: `A+`, `A-`, `B+`, `B-`, `AB+`, `AB-`, `O+`, `O-`])
+- `residential_address` (`string` *(Required)* [nullable])
+- `city` (`string` *(Required)* [nullable])
+- `state` (`string` *(Required)* [nullable])
+- `pincode` (`string` *(Required)* [nullable])
+- `emergency_contact_name` (`string` *(Required)* [nullable])
+- `emergency_contact_relation` (`string` *(Required)* [nullable])
+- `emergency_contact_number` (`string` *(Required)* [nullable])
+- `medical_conditions` (`string` *(Required)* [nullable])
+- `education_level` (`string` *(Required)* [nullable])
+- `college_name` (`string` *(Required)* [nullable])
+- `profession` (`string` *(Required)* [nullable])
+- `skills` (`array<string>` *(Required)* [nullable])
+- `languages_spoken` (`array<string>` *(Required)* [nullable])
+- `interested_activities` (`array<string>` *(Required)* [nullable])
+- `created_at` (`string` *(Required)* [format: `date-time`])
+
+### VolunteerDashboard
+
+- `impact` (`object` *(Required)*)
+  - `total_activities_attended` (`string` *(Required)*) — Events with hours plus completed tasks
+  - `total_hours_logged` (`string` *(Required)*) — Decimal number as text
+  - `current_rank` (`string` *(Required)*)
+  - `current_rank_icon` (`string` *(Required)*)
+  - `current_rank_color` (`string` *(Required)*)
+  - `next_rank_hours` (`string` *(Required)* [nullable])
+  - `earned_badges` (`array<object>` *(Required)*) — Badges are taken back when a correction removes the hours they were based on
+    - `badge_id` (`string` *(Required)* [format: `uuid`])
+    - `name` (`string` *(Required)*)
+    - `icon_name` (`string` *(Required)*)
+    - `awarded_at` (`string` *(Required)*)
+- `upcomingEvents` (`array<object>` *(Required)*)
+  - `event_id` (`string` *(Required)* [format: `uuid`])
+  - `title` (`string` *(Required)*)
+  - `event_date` (`string` *(Required)* [format: `date`])
+  - `start_time` (`string` *(Required)*)
+  - `end_time` (`string` *(Required)*)
+  - `location_name` (`string` *(Required)*)
+  - `location_address` (`string` *(Required)*)
+- `recentHistory` (`array<object>` *(Required)*)
+  - `event_id` (`string` *(Required)* [format: `uuid`])
+  - `title` (`string` *(Required)*)
+  - `category` (`string` *(Required)* [Allowed: `Teaching & Mentorship`, `Tech & Development`, `Media & Photography`, `Content & Design`, `Wall Painting`, `Core & Planning`, `Other`])
+  - `event_date` (`string` *(Required)* [format: `date`])
+  - `hours_logged` (`string` *(Required)*) — Decimal number as text, e.g. "3.00"
+  - `check_in_time` (`string` *(Required)* [nullable, format: `date-time`])
+  - `check_out_time` (`string` *(Required)* [nullable, format: `date-time`])
+
+### Event
+
+- `event_id` (`string` *(Required)* [format: `uuid`])
+- `created_by` (`string` *(Required)* [nullable, format: `uuid`])
+- `title` (`string` *(Required)*)
+- `description` (`string` *(Required)* [nullable])
+- `category` (`string` *(Required)* [Allowed: `Teaching & Mentorship`, `Tech & Development`, `Media & Photography`, `Content & Design`, `Wall Painting`, `Core & Planning`, `Other`])
+- `status` (`string` *(Required)* [Allowed: `draft`, `published`, `completed`, `cancelled`, `archived`])
+- `event_date` (`string` *(Required)* [format: `date`])
+- `start_time` (`string` *(Required)*)
+- `end_time` (`string` *(Required)*)
+- `registration_deadline` (`string` *(Required)* [nullable, format: `date-time`])
+- `volunteers_needed` (`integer` *(Required)*)
+- `min_volunteers` (`integer` *(Required)*)
+- `max_volunteers` (`integer` *(Required)* [nullable])
+- `location_name` (`string` *(Required)*)
+- `location_address` (`string` *(Required)*)
+- `google_maps_link` (`string` *(Required)* [nullable])
+- `contact_person_name` (`string` *(Required)* [nullable])
+- `contact_person_phone` (`string` *(Required)* [nullable])
+- `completed_at` (`string` *(Required)* [nullable, format: `date-time`]) — Set once on completion; certificates are issued at that moment
+- `created_at` (`string` *(Required)* [format: `date-time`])
+- `updated_at` (`string` *(Required)* [format: `date-time`])
+
+### EventListItem
+
+- `event_id` (`string` *(Required)* [format: `uuid`])
+- `created_by` (`string` *(Required)* [nullable, format: `uuid`])
+- `title` (`string` *(Required)*)
+- `description` (`string` *(Required)* [nullable])
+- `category` (`string` *(Required)* [Allowed: `Teaching & Mentorship`, `Tech & Development`, `Media & Photography`, `Content & Design`, `Wall Painting`, `Core & Planning`, `Other`])
+- `status` (`string` *(Required)* [Allowed: `draft`, `published`, `completed`, `cancelled`, `archived`])
+- `event_date` (`string` *(Required)* [format: `date`])
+- `start_time` (`string` *(Required)*)
+- `end_time` (`string` *(Required)*)
+- `registration_deadline` (`string` *(Required)* [nullable, format: `date-time`])
+- `volunteers_needed` (`integer` *(Required)*)
+- `min_volunteers` (`integer` *(Required)*)
+- `max_volunteers` (`integer` *(Required)* [nullable])
+- `location_name` (`string` *(Required)*)
+- `location_address` (`string` *(Required)*)
+- `google_maps_link` (`string` *(Required)* [nullable])
+- `contact_person_name` (`string` *(Required)* [nullable])
+- `contact_person_phone` (`string` *(Required)* [nullable])
+- `completed_at` (`string` *(Required)* [nullable, format: `date-time`]) — Set once on completion; certificates are issued at that moment
+- `created_at` (`string` *(Required)* [format: `date-time`])
+- `updated_at` (`string` *(Required)* [format: `date-time`])
+- `registration_open` (`boolean` *(Required)*) — Published, not started and before the registration deadline
+- `volunteers_registered` (`integer` *(Required)*)
+- `dynamic_status` (`string` *(Required)* [Allowed: `draft`, `upcoming`, `ongoing`, `completed`, `cancelled`, `archived`]) — Like status, but a published event is "upcoming" until it starts and "ongoing" until an admin completes it
+- `has_ended` (`boolean` *(Required)*) — The end time has passed; the event can be completed
+
+### EventDetails
+
+- `event_id` (`string` *(Required)* [format: `uuid`])
+- `created_by` (`string` *(Required)* [nullable, format: `uuid`])
+- `title` (`string` *(Required)*)
+- `description` (`string` *(Required)* [nullable])
+- `category` (`string` *(Required)* [Allowed: `Teaching & Mentorship`, `Tech & Development`, `Media & Photography`, `Content & Design`, `Wall Painting`, `Core & Planning`, `Other`])
+- `status` (`string` *(Required)* [Allowed: `draft`, `published`, `completed`, `cancelled`, `archived`])
+- `event_date` (`string` *(Required)* [format: `date`])
+- `start_time` (`string` *(Required)*)
+- `end_time` (`string` *(Required)*)
+- `registration_deadline` (`string` *(Required)* [nullable, format: `date-time`])
+- `volunteers_needed` (`integer` *(Required)*)
+- `min_volunteers` (`integer` *(Required)*)
+- `max_volunteers` (`integer` *(Required)* [nullable])
+- `location_name` (`string` *(Required)*)
+- `location_address` (`string` *(Required)*)
+- `google_maps_link` (`string` *(Required)* [nullable])
+- `contact_person_name` (`string` *(Required)* [nullable])
+- `contact_person_phone` (`string` *(Required)* [nullable])
+- `completed_at` (`string` *(Required)* [nullable, format: `date-time`]) — Set once on completion; certificates are issued at that moment
+- `created_at` (`string` *(Required)* [format: `date-time`])
+- `updated_at` (`string` *(Required)* [format: `date-time`])
+- `registration_open` (`boolean` *(Required)*) — Published, not started and before the registration deadline
+- `dynamic_status` (`string` *(Required)* [Allowed: `draft`, `upcoming`, `ongoing`, `completed`, `cancelled`, `archived`]) — Like status, but a published event is "upcoming" until it starts and "ongoing" until an admin completes it
+- `has_ended` (`boolean` *(Required)*) — The end time has passed; the event can be completed
+- `creator_first` (`string` *(Required)* [nullable])
+- `creator_last` (`string` *(Required)* [nullable])
+- `roster` (`array<object>` *(Required)*)
+  - `attendance_id` (`string` *(Required)* [format: `uuid`])
+  - `attendance_status` (`string` *(Required)* [Allowed: `registered`, `withdrawn`, `present`, `absent`, `waitlisted`])
+  - `check_in_time` (`string` *(Required)* [nullable, format: `date-time`])
+  - `check_out_time` (`string` *(Required)* [nullable, format: `date-time`])
+  - `hours_logged` (`string` *(Required)*) — Decimal number as text, e.g. "3.00"
+  - `admin_remarks` (`string` *(Required)* [nullable])
+  - `registered_at` (`string` *(Required)* [format: `date-time`])
+  - `user_id` (`string` *(Required)* [format: `uuid`])
+  - `first_name` (`string` *(Required)*)
+  - `last_name` (`string` *(Required)*)
+  - `email` (`string` *(Required)*)
+  - `phone_number` (`string` *(Required)* [nullable])
+- `timeline` (`array<object>` *(Required)*)
+  - `log_id` (`string` *(Required)* [format: `uuid`])
+  - `action` (`string` *(Required)*)
+  - `timestamp` (`string` *(Required)* [format: `date-time`])
+  - `user_id` (`string` *(Required)* [nullable, format: `uuid`])
+  - `first_name` (`string` *(Required)* [nullable])
+  - `last_name` (`string` *(Required)* [nullable])
+
+### VolunteerEvent
+
+- `event_id` (`string` *(Required)* [format: `uuid`])
+- `title` (`string` *(Required)*)
+- `description` (`string` *(Required)* [nullable])
+- `category` (`string` *(Required)* [Allowed: `Teaching & Mentorship`, `Tech & Development`, `Media & Photography`, `Content & Design`, `Wall Painting`, `Core & Planning`, `Other`])
+- `event_date` (`string` *(Required)* [format: `date`])
+- `start_time` (`string` *(Required)*)
+- `end_time` (`string` *(Required)*)
+- `location_name` (`string` *(Required)*)
+- `location_address` (`string` *(Required)*)
+- `google_maps_link` (`string` *(Required)* [nullable])
+- `contact_person_name` (`string` *(Required)* [nullable])
+- `contact_person_phone` (`string` *(Required)* [nullable])
+- `volunteers_needed` (`integer` *(Required)*)
+- `max_volunteers` (`integer` *(Required)* [nullable])
+- `registration_deadline` (`string` *(Required)* [nullable, format: `date-time`])
+- `status` (`string` *(Required)* [Allowed: `published`, `completed`, `cancelled`, `archived`])
+- `dynamic_status` (`string` *(Required)* [Allowed: `draft`, `upcoming`, `ongoing`, `completed`, `cancelled`, `archived`]) — Like status, but a published event is "upcoming" until it starts and "ongoing" until an admin completes it
+- `has_ended` (`boolean` *(Required)*) — The end time has passed; the event can be completed
+- `registration_open` (`boolean` *(Required)*) — Published, not started and before the registration deadline
+- `is_full` (`boolean` *(Required)*) — New sign-ups go to the waitlist
+- `can_withdraw` (`boolean` *(Required)*)
+- `current_registrations` (`integer` *(Required)*)
+- `attendance_id` (`string` *(Required)* [nullable, format: `uuid`])
+- `user_registration_status` (`string` *(Required)* [nullable, Allowed: `registered`, `withdrawn`, `present`, `absent`, `waitlisted`])
+- `check_in_time` (`string` *(Required)* [nullable, format: `date-time`])
+- `check_out_time` (`string` *(Required)* [nullable, format: `date-time`])
+- `hours_logged` (`string` *(Required)* [nullable]) — Decimal number as text, e.g. "3.00"
+
+### PublicEvent
+
+- `event_id` (`string` *(Required)* [format: `uuid`])
+- `title` (`string` *(Required)*)
+- `category` (`string` *(Required)* [Allowed: `Teaching & Mentorship`, `Tech & Development`, `Media & Photography`, `Content & Design`, `Wall Painting`, `Core & Planning`, `Other`])
+- `status` (`string` *(Required)* [Allowed: `published`, `completed`, `archived`])
+- `event_date` (`string` *(Required)* [format: `date`])
+- `start_time` (`string` *(Required)*)
+- `end_time` (`string` *(Required)*)
+- `location_name` (`string` *(Required)*)
+- `volunteers_needed` (`integer` *(Required)*)
+- `max_volunteers` (`integer` *(Required)* [nullable])
+- `registration_deadline` (`string` *(Required)* [nullable, format: `date-time`])
+- `registration_open` (`boolean` *(Required)*) — Published, not started and before the registration deadline
+- `current_registered` (`integer` *(Required)*)
+- `time_phase` (`string` *(Required)* [Allowed: `upcoming`, `ongoing`, `completed`, `archived`]) — Like status, but a published event is "upcoming" or "ongoing"
+- `description` (`string` *(Required)* [nullable])
+- `location_address` (`string` *(Required)*)
+- `google_maps_link` (`string` *(Required)* [nullable])
+- `contact_person_name` (`string` *(Required)* [nullable])
+- `registration_status_message` (`string` *(Required)*) — Open, Full, Closed, or when registration closes
+- `is_full` (`boolean` *(Required)*) — New sign-ups go to the waitlist
+
+### PublicEventCard
+
+- `event_id` (`string` *(Required)* [format: `uuid`])
+- `title` (`string` *(Required)*)
+- `category` (`string` *(Required)* [Allowed: `Teaching & Mentorship`, `Tech & Development`, `Media & Photography`, `Content & Design`, `Wall Painting`, `Core & Planning`, `Other`])
+- `status` (`string` *(Required)* [Allowed: `published`, `completed`, `archived`])
+- `event_date` (`string` *(Required)* [format: `date`])
+- `start_time` (`string` *(Required)*)
+- `end_time` (`string` *(Required)*)
+- `location_name` (`string` *(Required)*)
+- `volunteers_needed` (`integer` *(Required)*)
+- `max_volunteers` (`integer` *(Required)* [nullable])
+- `registration_deadline` (`string` *(Required)* [nullable, format: `date-time`])
+- `registration_open` (`boolean` *(Required)*) — Published, not started and before the registration deadline
+- `current_registered` (`integer` *(Required)*)
+- `time_phase` (`string` *(Required)* [Allowed: `upcoming`, `ongoing`, `completed`, `archived`]) — Like status, but a published event is "upcoming" or "ongoing"
+- `registration_status_message` (`string` *(Required)*) — Open, Full, Closed, or when registration closes
+- `is_full` (`boolean` *(Required)*) — New sign-ups go to the waitlist
+
+### QrToken
+
+- `type` (`string` *(Required)* [Allowed: `checkin`, `checkout`])
+- `token` (`string` *(Required)*)
+- `refreshIntervalMs` (`integer` *(Required)*)
+
+### Attendance
+
+- `attendance_id` (`string` *(Required)* [format: `uuid`])
+- `event_id` (`string` *(Required)* [format: `uuid`])
+- `volunteer_id` (`string` *(Required)* [format: `uuid`])
+- `marked_by` (`string` *(Required)* [nullable, format: `uuid`])
+- `status` (`string` *(Required)* [Allowed: `registered`, `withdrawn`, `present`, `absent`, `waitlisted`])
+- `check_in_time` (`string` *(Required)* [nullable, format: `date-time`])
+- `check_out_time` (`string` *(Required)* [nullable, format: `date-time`])
+- `hours_logged` (`string` *(Required)*) — Decimal number as text, e.g. "3.00"
+- `feedback` (`string` *(Required)* [nullable]) — Not used yet
+- `admin_remarks` (`string` *(Required)* [nullable])
+- `created_at` (`string` *(Required)* [format: `date-time`])
+
+### LeaderboardEntry
+
+- `first_name` (`string` *(Required)*)
+- `last_name_initial` (`string` *(Required)*)
+- `group_tag` (`string` *(Required)* [nullable])
+- `total_hours` (`string` *(Required)*)
+- `is_me` (`boolean` *(Required)*) — The signed-in volunteer
+
+### FeedEntry
+
+- `log_id` (`string` *(Required)* [format: `uuid`])
+- `action` (`string` *(Required)*)
+- `timestamp` (`string` *(Required)* [format: `date-time`])
+- `first_name` (`string` *(Required)* [nullable])
+- `last_name_initial` (`string` *(Required)* [nullable])
+- `event_title` (`string` *(Required)* [nullable])
+
+### Certificate
+
+- `certificate_id` (`string` *(Required)* [format: `uuid`])
+- `type` (`string` *(Required)* [Allowed: `event`, `task`, `master`])
+- `hours_credited` (`string` *(Required)*) — Decimal number as text
+- `issued_at` (`string` *(Required)* [format: `date-time`])
+- `description` (`string` *(Required)* [nullable])
+- `revoked_at` (`string` *(Required)* [nullable, format: `date-time`]) — Always null here; revoked certificates are not listed
+- `event_title` (`string` *(Required)* [nullable])
+- `event_date` (`string` *(Required)* [nullable, format: `date`])
+- `first_name` (`string` *(Required)*)
+- `last_name` (`string` *(Required)*)
+
+### CertificateDownload
+
+- `certificate_id` (`string` *(Required)* [format: `uuid`])
+- `type` (`string` *(Required)* [Allowed: `event`, `task`, `master`])
+- `hours_credited` (`string` *(Required)*) — Decimal number as text
+- `issued_at` (`string` *(Required)* [format: `date-time`])
+- `description` (`string` *(Required)* [nullable])
+- `event_title` (`string` *(Required)* [nullable])
+- `event_date` (`string` *(Required)* [nullable, format: `date`])
+- `first_name` (`string` *(Required)*)
+- `last_name` (`string` *(Required)*)
+- `volunteer_name` (`string` *(Required)*)
+
+### VerifiedCertificate
+
+- `certificate_id` (`string` *(Required)* [format: `uuid`])
+- `volunteer_name` (`string` *(Required)*)
+- `event` (`string` *(Required)* [nullable])
+- `certificate_type` (`string` *(Required)* [Allowed: `event`, `task`, `master`])
+- `hours` (`string` *(Required)*)
+- `description` (`string` *(Required)* [nullable])
+- `issued_at` (`string` *(Required)* [format: `date-time`])
+
+### Task
+
+- `task_id` (`string` *(Required)* [format: `uuid`])
+- `event_id` (`string` *(Required)* [nullable, format: `uuid`])
+- `created_by` (`string` *(Required)* [nullable, format: `uuid`])
+- `assigned_to` (`string` *(Required)* [format: `uuid`])
+- `title` (`string` *(Required)*)
+- `description` (`string` *(Required)* [nullable])
+- `deadline` (`string` *(Required)* [nullable, format: `date-time`])
+- `status` (`string` *(Required)* [Allowed: `assigned`, `in_progress`, `pending_verification`, `completed`, `cancelled`])
+- `is_public` (`boolean` *(Required)*)
+- `volunteer_remarks` (`string` *(Required)* [nullable])
+- `admin_remarks` (`string` *(Required)* [nullable])
+- `hours_awarded` (`string` *(Required)*) — Decimal number as text
+- `created_at` (`string` *(Required)* [format: `date-time`])
+- `updated_at` (`string` *(Required)* [format: `date-time`])
+
+### TaskListItem
+
+- `task_id` (`string` *(Required)* [format: `uuid`])
+- `event_id` (`string` *(Required)* [nullable, format: `uuid`])
+- `created_by` (`string` *(Required)* [nullable, format: `uuid`])
+- `assigned_to` (`string` *(Required)* [format: `uuid`])
+- `title` (`string` *(Required)*)
+- `description` (`string` *(Required)* [nullable])
+- `deadline` (`string` *(Required)* [nullable, format: `date-time`])
+- `status` (`string` *(Required)* [Allowed: `assigned`, `in_progress`, `pending_verification`, `completed`, `cancelled`])
+- `is_public` (`boolean` *(Required)*)
+- `volunteer_remarks` (`string` *(Required)* [nullable])
+- `admin_remarks` (`string` *(Required)* [nullable])
+- `hours_awarded` (`string` *(Required)*) — Decimal number as text
+- `created_at` (`string` *(Required)* [format: `date-time`])
+- `updated_at` (`string` *(Required)* [format: `date-time`])
+- `event_title` (`string` *(Required)* [nullable])
+- `creator_first` (`string` *(Required)* [nullable])
+- `creator_last` (`string` *(Required)* [nullable])
+- `creator_is_active` (`boolean` *(Required)* [nullable])
+- `assignee_first` (`string` *(Required)*)
+- `assignee_last` (`string` *(Required)*)
+
+### TaskDetails
+
+- `task_id` (`string` *(Required)* [format: `uuid`])
+- `event_id` (`string` *(Required)* [nullable, format: `uuid`])
+- `created_by` (`string` *(Required)* [nullable, format: `uuid`])
+- `assigned_to` (`string` *(Required)* [format: `uuid`])
+- `title` (`string` *(Required)*)
+- `description` (`string` *(Required)* [nullable])
+- `deadline` (`string` *(Required)* [nullable, format: `date-time`])
+- `status` (`string` *(Required)* [Allowed: `assigned`, `in_progress`, `pending_verification`, `completed`, `cancelled`])
+- `is_public` (`boolean` *(Required)*)
+- `volunteer_remarks` (`string` *(Required)* [nullable])
+- `admin_remarks` (`string` *(Required)* [nullable])
+- `hours_awarded` (`string` *(Required)*) — Decimal number as text
+- `created_at` (`string` *(Required)* [format: `date-time`])
+- `updated_at` (`string` *(Required)* [format: `date-time`])
+- `event_title` (`string` *(Required)* [nullable])
+- `creator_first` (`string` *(Required)* [nullable])
+- `creator_last` (`string` *(Required)* [nullable])
+- `creator_is_active` (`boolean` *(Required)* [nullable])
+- `assignee_first` (`string` *(Required)*)
+- `assignee_last` (`string` *(Required)*)
+- `timeline` (`array<object>` *(Required)*)
+  - `action` (`string` *(Required)*)
+  - `timestamp` (`string` *(Required)* [format: `date-time`])
+  - `first_name` (`string` *(Required)* [nullable])
+  - `last_name` (`string` *(Required)* [nullable])
+
+### AdminTaskDetails
+
+- `task_id` (`string` *(Required)* [format: `uuid`])
+- `event_id` (`string` *(Required)* [format: `uuid`])
+- `created_by` (`string` *(Required)* [nullable, format: `uuid`])
+- `assigned_to` (`string` *(Required)* [format: `uuid`])
+- `title` (`string` *(Required)*)
+- `description` (`string` *(Required)* [nullable])
+- `deadline` (`string` *(Required)* [nullable, format: `date-time`])
+- `status` (`string` *(Required)* [Allowed: `assigned`, `in_progress`, `pending_verification`, `completed`, `cancelled`])
+- `is_public` (`boolean` *(Required)*)
+- `volunteer_remarks` (`string` *(Required)* [nullable])
+- `admin_remarks` (`string` *(Required)* [nullable])
+- `hours_awarded` (`string` *(Required)*) — Decimal number as text
+- `created_at` (`string` *(Required)* [format: `date-time`])
+- `updated_at` (`string` *(Required)* [format: `date-time`])
+- `event_title` (`string` *(Required)* [nullable])
+- `creator_first` (`string` *(Required)* [nullable])
+- `creator_last` (`string` *(Required)* [nullable])
+- `creator_is_active` (`boolean` *(Required)* [nullable])
+- `assignee_first` (`string` *(Required)*)
+- `assignee_last` (`string` *(Required)*)
+- `can_manage` (`boolean` *(Required)*) — This admin may edit the task
+- `timeline` (`array<object>` *(Required)*)
+  - `action` (`string` *(Required)*)
+  - `timestamp` (`string` *(Required)* [format: `date-time`])
+  - `first_name` (`string` *(Required)* [nullable])
+  - `last_name` (`string` *(Required)* [nullable])
+
+### VolunteerListItem
+
+- `user_id` (`string` *(Required)* [format: `uuid`])
+- `role` (`string` *(Required)* [Allowed: `volunteer`])
+- `first_name` (`string` *(Required)*)
+- `last_name` (`string` *(Required)*)
+- `email` (`string` *(Required)*)
+- `phone_number` (`string` *(Required)* [nullable])
+- `city` (`string` *(Required)* [nullable])
+- `created_at` (`string` *(Required)* [format: `date-time`])
+- `is_active` (`boolean` *(Required)*)
+- `total_hours_served` (`string` *(Required)*)
+
+### VolunteerDetails
+
+- `user_id` (`string` *(Required)* [format: `uuid`])
+- `role` (`string` *(Required)* [Allowed: `volunteer`])
+- `is_active` (`boolean` *(Required)*)
+- `first_name` (`string` *(Required)*)
+- `last_name` (`string` *(Required)*)
+- `email` (`string` *(Required)*)
+- `phone_number` (`string` *(Required)* [nullable])
+- `date_of_birth` (`string` *(Required)* [nullable, format: `date`])
+- `gender` (`string` *(Required)* [nullable])
+- `blood_group` (`string` *(Required)* [nullable, Allowed: `A+`, `A-`, `B+`, `B-`, `AB+`, `AB-`, `O+`, `O-`])
+- `residential_address` (`string` *(Required)* [nullable])
+- `city` (`string` *(Required)* [nullable])
+- `state` (`string` *(Required)* [nullable])
+- `pincode` (`string` *(Required)* [nullable])
+- `emergency_contact_name` (`string` *(Required)* [nullable])
+- `emergency_contact_relation` (`string` *(Required)* [nullable])
+- `emergency_contact_number` (`string` *(Required)* [nullable])
+- `medical_conditions` (`string` *(Required)* [nullable])
+- `education_level` (`string` *(Required)* [nullable])
+- `college_name` (`string` *(Required)* [nullable])
+- `profession` (`string` *(Required)* [nullable])
+- `skills` (`array<string>` *(Required)* [nullable])
+- `languages_spoken` (`array<string>` *(Required)* [nullable])
+- `interested_activities` (`array<string>` *(Required)* [nullable])
+- `created_at` (`string` *(Required)* [format: `date-time`])
+- `total_hours_served` (`string` *(Required)*)
+- `total_activities_count` (`string` *(Required)*)
+- `is_restricted` (`boolean` *(Required)*) — Private fields are hidden because the admin is a coordinator
+- `attendance_history` (`array<object>` *(Required)*)
+  - `attendance_id` (`string` *(Required)* [format: `uuid`])
+  - `status` (`string` *(Required)* [Allowed: `registered`, `withdrawn`, `present`, `absent`, `waitlisted`])
+  - `hours_logged` (`string` *(Required)*) — Decimal number as text, e.g. "3.00"
+  - `check_in_time` (`string` *(Required)* [nullable, format: `date-time`])
+  - `check_out_time` (`string` *(Required)* [nullable, format: `date-time`])
+  - `admin_remarks` (`string` *(Required)* [nullable])
+  - `event_id` (`string` *(Required)* [format: `uuid`])
+  - `title` (`string` *(Required)*)
+  - `event_date` (`string` *(Required)* [format: `date`])
+  - `event_status` (`string` *(Required)* [Allowed: `draft`, `published`, `completed`, `cancelled`, `archived`])
+  - `event_is_deleted` (`boolean` *(Required)*)
+
+### AdminContact
+
+- `user_id` (`string` *(Required)* [format: `uuid`])
+- `first_name` (`string` *(Required)*)
+- `last_name` (`string` *(Required)*)
+- `role` (`string` *(Required)* [Allowed: `admin`, `volunteer`])
+
+### AdminDashboard
+
+- `overview` (`object` *(Required)*)
+  - `total_active_volunteers` (`integer` *(Required)*)
+  - `new_volunteers_this_month` (`integer` *(Required)*)
+  - `total_seva_hours` (`string` *(Required)*)
+  - `total_completed_events` (`integer` *(Required)*)
+  - `upcoming_published_events` (`integer` *(Required)*)
+  - `events_awaiting_completion` (`integer` *(Required)*)
+  - `action_required_drafts` (`integer` *(Required)*)
+- `topVolunteers` (`array<object>` *(Required)*)
+  - `user_id` (`string` *(Required)* [format: `uuid`])
+  - `first_name` (`string` *(Required)*)
+  - `last_name` (`string` *(Required)*)
+  - `total_hours_logged` (`string` *(Required)*) — Decimal number as text
+  - `total_activities_attended` (`string` *(Required)*) — Events with hours plus completed tasks
+- `upcomingEvents` (`array<object>` *(Required)*)
+  - `event_id` (`string` *(Required)* [format: `uuid`])
+  - `title` (`string` *(Required)*)
+  - `event_date` (`string` *(Required)* [format: `date`])
+  - `start_time` (`string` *(Required)*)
+  - `volunteers_needed` (`integer` *(Required)*)
+  - `current_registered_count` (`integer` *(Required)*)
+- `recentActivity` (`array<object>` *(Required)*)
+  - `log_id` (`string` *(Required)* [format: `uuid`])
+  - `timestamp` (`string` *(Required)* [format: `date-time`])
+  - `actor_first_name` (`string` *(Required)* [nullable])
+  - `actor_last_name` (`string` *(Required)* [nullable])
+  - `event_title` (`string` *(Required)* [nullable])
+  - `action` (`string` *(Required)*)
+
+### ImpactStats
+
+- `overview` (`object` *(Required)*)
+  - `total_seva_hours_logged` (`number` *(Required)*)
+  - `event_hours_logged` (`number` *(Required)*)
+  - `task_hours_logged` (`number` *(Required)*)
+  - `total_registered_volunteers` (`integer` *(Required)*)
+  - `active_volunteers_count` (`integer` *(Required)*)
+  - `volunteer_engagement_rate_percent` (`integer` *(Required)*)
+  - `total_activities_completed` (`integer` *(Required)*)
+  - `total_certificates_issued` (`integer` *(Required)*)
+- `events` (`object` *(Required)*)
+  - `total_events_conducted` (`integer` *(Required)*)
+  - `total_events_scheduled` (`integer` *(Required)*)
+  - `active_published_events` (`integer` *(Required)*)
+  - `total_volunteer_attendances` (`integer` *(Required)*)
+  - `total_event_registrations` (`integer` *(Required)*)
+- `tasks` (`object` *(Required)*)
+  - `total_tasks_completed` (`integer` *(Required)*)
+  - `total_tasks_assigned` (`integer` *(Required)*)
+  - `task_completion_rate_percent` (`integer` *(Required)*)
+- `certificates_and_recognition` (`object` *(Required)*)
+  - `total_certificates_awarded` (`integer` *(Required)*)
+  - `master_certificates_60hr_milestone` (`integer` *(Required)*)
+  - `event_certificates` (`integer` *(Required)*)
+  - `task_certificates` (`integer` *(Required)*)
+  - `total_badges_earned_by_volunteers` (`integer` *(Required)*)
+- `impact_by_category` (`array<object>` *(Required)*)
+  - `category` (`string` *(Required)* [Allowed: `Teaching & Mentorship`, `Tech & Development`, `Media & Photography`, `Content & Design`, `Wall Painting`, `Core & Planning`, `Other`])
+  - `events_count` (`integer` *(Required)*)
+  - `hours_logged` (`number` *(Required)*) — Decimal number as text, e.g. "3.00"
+  - `volunteer_participations` (`integer` *(Required)*)
+- `volunteer_rank_distribution` (`array<object>` *(Required)*)
+  - `rank_name` (`string` *(Required)*)
+  - `min_hours` (`number` *(Required)*)
+  - `color_hex` (`string` *(Required)*)
+  - `icon_name` (`string` *(Required)*)
+  - `volunteer_count` (`integer` *(Required)*)
+

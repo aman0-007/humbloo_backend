@@ -121,31 +121,6 @@ test('public statistics add up', async () => {
     assert.equal(now.total_activities_completed - before.total_activities_completed, 1);
 });
 
-test('gallery: publish, show and delete', async () => {
-    const [admin, user] = [await createAdmin(), await createVolunteer()];
-    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
-    const post = (token, image, extra) => request('POST', '/api/admin/gallery', { token, body: { title: 'Drive', category: 'Community', image, ...extra } });
-    assert.equal((await post(user.token, png)).status, 403);
-    assert.equal((await post(admin.token, `data:image/png;base64,${Buffer.from('<script>').toString('base64')}`)).status, 400);
-    assert.equal((await post(admin.token, 'data:image/svg+xml;base64,AAAA')).status, 400);
-    assert.equal((await post(admin.token, `data:image/png;base64,${'A'.repeat(4_000_000)}`)).status, 413);
-    const created = await post(admin.token, png, { description: 'x'.repeat(500) });
-    assert.equal(created.status, 201);
-    const [listed] = (await request('GET', '/api/public/gallery')).body.data;
-    const image = await request('GET', `/api${listed.image_path}`);
-    assert.equal(image.headers.get('content-type'), 'image/png');
-    assert.match(image.headers.get('cache-control') || '', /immutable/);
-    const etag = image.headers.get('etag');
-    assert.ok(etag);
-    assert.equal((await request('GET', `/api${listed.image_path}`, { headers: { 'If-None-Match': `"other", W/${etag}` } })).status, 304);
-    assert.equal((await request('DELETE', `/api/admin/gallery/${listed.post_id}`, { token: admin.token })).status, 200);
-    assert.equal((await request('GET', `/api${listed.image_path}`)).status, 404);
-
-    // Trailing slash upload larger than 100kb should still use the 3mb gallery parser
-    const bigPng = `data:image/png;base64,${Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(120_000)]).toString('base64')}`;
-    assert.equal((await request('POST', '/api/admin/gallery/', { token: admin.token, body: { title: 'Big', category: 'Drive', image: bigPng } })).status, 201);
-});
-
 test('regressions: task null hours_awarded, completed status preserved on delete, volunteer task pagination', async () => {
     const [admin, user] = [await createAdmin(), await createVolunteer()];
     const task = await createTask(admin, { assigned_to: user.userId, hours_awarded: 3 });
