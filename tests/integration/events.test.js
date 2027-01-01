@@ -1,6 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { pool, useApi, request, createVolunteer, createAdmin, createEvent, eventInput, moveEvent, signUp, inDays } = require('../helpers/api');
+const { soundNumber, ticketSecret } = require('../../src/modules/attendance/sound');
 
 useApi();
 
@@ -122,6 +123,46 @@ test('check-in and check-out with QR codes', async () => {
 
     const log = (await adminGet(admin, id)).timeline.filter((t) => t.action === 'Check-in QR Generated');
     assert.equal(log.length, 1, 'refreshing the kiosk does not flood the log');
+});
+
+test('check-in and check-out by sound', async () => {
+    const [admin, a, b, stranger] = [await createAdmin(), await createVolunteer(), await createVolunteer(), await createVolunteer()];
+    const id = await createEvent(admin, { max_volunteers: 1, volunteers_needed: 1 });
+    await signUp(a, id);
+    await signUp(b, id);
+    const ticketOf = (volunteer) => request('GET', `/api/volunteer/events/${id}/sound-ticket`, { token: volunteer.token });
+    const keyOf = (user) => request('GET', `/api/admin/events/${id}/sound-key`, { token: user.token });
+    const hear = (type, subject_id, user = admin) => request('POST', `/api/admin/events/${id}/sound-check`, { token: user.token, body: { type, subject_id } });
+    assert.match((await ticketOf(a)).body.message, /opens 30 minutes before/);
+    assert.equal((await keyOf(admin)).status, 400);
+
+    await moveEvent(id, { date: inDays(0), start: '00:00', end: '23:59' });
+    assert.equal((await ticketOf(stranger)).status, 400);
+    assert.equal((await ticketOf(b)).status, 400, 'no ticket from the waitlist');
+    assert.equal((await keyOf(a)).status, 403, 'members never get the key of the event');
+    const ticket = (await ticketOf(a)).body.data;
+    const key = (await keyOf(admin)).body.data;
+    assert.equal(
+        ticketSecret(Buffer.from(key.secret, 'base64'), key.domainId, ticket.subjectId).toString('base64'),
+        ticket.secret,
+        'the organiser can recognise the ticket'
+    );
+
+    assert.equal((await hear('checkin', ticket.subjectId, a)).status, 403);
+    assert.equal((await hear('checkin', 12345)).status, 404);
+    assert.equal((await hear('checkin', 2 ** 48)).status, 400);
+    assert.match((await hear('checkout', ticket.subjectId)).body.message, /has not checked in yet/);
+    const arrived = (await hear('checkin', ticket.subjectId)).body.data;
+    assert.deepEqual([arrived.status, arrived.already], ['present', false]);
+    const again = (await hear('checkin', ticket.subjectId)).body.data;
+    assert.deepEqual([again.already, again.check_in_time], [true, arrived.check_in_time]);
+    const left = await Promise.all([hear('checkout', ticket.subjectId), hear('checkout', ticket.subjectId)]);
+    assert.deepEqual(left.map((x) => x.body.data.already).sort(), [false, true], 'two phones that hear the same person count once');
+
+    const { roster, timeline } = await adminGet(admin, id);
+    const waiting = roster.find((x) => x.attendance_status === 'waitlisted');
+    assert.match((await hear('checkin', soundNumber(waiting.attendance_id))).body.message, /still on the waitlist/);
+    assert.equal(timeline.filter((x) => / by sound$/.test(x.action)).length, 2);
 });
 
 test('completing an event closes attendance and issues certificates that follow corrections', async () => {

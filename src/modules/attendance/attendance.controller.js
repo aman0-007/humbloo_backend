@@ -19,6 +19,10 @@ module.exports = {
     checkOut: async (req, res) =>
         sendOk(res, { message: 'Checkout completed successfully.', data: await service.checkOut(req.valid.body.token, req.user.userId) }),
 
+    createSoundTicket: async (req, res) => sendOk(res, { data: await service.createSoundTicket(req.valid.params.id, req.user.userId) }),
+    createOrganiserKey: async (req, res) => sendOk(res, { data: await service.createOrganiserKey(req.valid.params.id) }),
+    checkBySound: async (req, res) => sendOk(res, { data: await service.checkBySound(req.valid.params.id, req.valid.body) }),
+
     updateByVolunteer: async (req, res) =>
         sendOk(res, {
             message: 'Attendance record updated successfully.',

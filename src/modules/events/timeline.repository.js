@@ -13,6 +13,8 @@ const ACTIONS = {
     withdrew: 'Volunteer withdrew from event',
     checkedIn: 'Volunteer checked in via QR',
     checkedOut: 'Volunteer checked out via QR',
+    checkedInBySound: 'Volunteer checked in by sound',
+    checkedOutBySound: 'Volunteer checked out by sound',
     checkinQr: 'Check-in QR Generated',
     checkoutQr: 'Checkout QR Generated',
 };

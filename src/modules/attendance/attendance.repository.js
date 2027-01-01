@@ -1,5 +1,8 @@
 const { Params, setClause } = require('../../common/sql');
 
+const findForVolunteer = async (db, eventId, volunteerId) =>
+    (await db.query('SELECT * FROM attendance WHERE event_id = $1 AND volunteer_id = $2', [eventId, volunteerId])).rows[0];
+
 const lockForVolunteer = async (db, eventId, volunteerId) =>
     (await db.query('SELECT * FROM attendance WHERE event_id = $1 AND volunteer_id = $2 FOR UPDATE', [eventId, volunteerId])).rows[0];
 
@@ -72,5 +75,5 @@ const roster = async (db, eventId) =>
     ).rows;
 
 module.exports = {
-    lockForVolunteer, lockById, signUp, update, setManualHours, setStatusForEvent, checkOutRemaining, promoteOldestWaitlisted, hasPresent, lockAwards, roster,
+    findForVolunteer, lockForVolunteer, lockById, signUp, update, setManualHours, setStatusForEvent, checkOutRemaining, promoteOldestWaitlisted, hasPresent, lockAwards, roster,
 };

@@ -31,6 +31,8 @@ router.post('/events/:id/archive', eventId, events.archive);
 
 // Attendance
 router.get('/events/:id/qr-token', validate({ params: eventsSchema.idParams, query: attendanceSchema.qrQuery }), events.createQrToken);
+router.get('/events/:id/sound-key', eventId, attendance.createOrganiserKey);
+router.post('/events/:id/sound-check', validate({ params: eventsSchema.idParams, body: attendanceSchema.soundCheck }), attendance.checkBySound);
 router.put('/events/:id/attendance', validate({ params: eventsSchema.idParams, body: attendanceSchema.updateByVolunteer }), attendance.updateByVolunteer);
 router.patch(
     '/events/:id/attendance/:registrationId',

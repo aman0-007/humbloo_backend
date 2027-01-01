@@ -353,6 +353,47 @@ paths:
           description: Event not found
         "500":
           description: Server error
+  /api/volunteer/events/{id}/sound-ticket:
+    get:
+      summary: Ticket for checking in or out by sound
+      description: The key with which the member's phone says hello to the organiser's phone, in the format of the `noctule` package. It only speaks for this registration and works from 30 minutes before the start until 2 hours after the end. Holds a secret, so keep it in memory only.
+      tags:
+        - Volunteer Attendance
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Event UUID
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    $ref: "#/components/schemas/SoundTicket"
+        "400":
+          description: Not registered, non-published event, or outside the time window
+        "401":
+          description: Unauthorized
+        "403":
+          description: Forbidden (Volunteer role required)
+        "404":
+          description: Event not found
+        "500":
+          description: Server error
   /api/volunteer/events/check-in:
     post:
       summary: Scan check-in QR code

@@ -53,6 +53,13 @@ function assertCheckoutWindow(event, now = new Date()) {
     }
 }
 
+/** Tickets for checking in by sound work for both directions, from the first check-in to the last check-out. */
+function assertSoundWindow(event, now = new Date()) {
+    if (event.status !== 'published') throw badRequest('Checking in by sound is only possible at published events.');
+    if (now < event.starts_at.getTime() - CHECKIN_OPENS_BEFORE) throw badRequest('Check-in opens 30 minutes before the event.');
+    if (now > event.ends_at.getTime() + CHECKOUT_CLOSES_AFTER) throw badRequest('Check-in and check-out are over for this event.');
+}
+
 /** Short text for the public event cards, e.g. "Closes in 3 days". */
 function registrationStatus(event, now = new Date()) {
     if (!event.registration_open) return 'Closed';
@@ -69,4 +76,7 @@ function registrationStatus(event, now = new Date()) {
     return 'Closes soon';
 }
 
-module.exports = { CHECKIN_OPENS_BEFORE, assertValidEvent, assertDeadlineAhead, assertQrWindow, assertCheckoutWindow, registrationStatus };
+module.exports = {
+    CHECKIN_OPENS_BEFORE, CHECKOUT_CLOSES_AFTER,
+    assertValidEvent, assertDeadlineAhead, assertQrWindow, assertCheckoutWindow, assertSoundWindow, registrationStatus,
+};

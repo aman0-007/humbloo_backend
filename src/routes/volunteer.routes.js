@@ -27,6 +27,7 @@ router.get('/leaderboard', validate({ query: communitySchema.leaderboard }), com
 router.get('/events', events.listForVolunteer);
 router.post('/events/check-in', validate({ body: attendanceSchema.scan }), attendance.checkIn);
 router.post('/events/check-out', validate({ body: attendanceSchema.scan }), attendance.checkOut);
+router.get('/events/:id/sound-ticket', validate({ params: eventsSchema.idParams }), attendance.createSoundTicket);
 router.post('/events/:id/register', requireVerifiedEmail, validate({ params: eventsSchema.idParams }), attendance.register);
 router.post('/events/:id/withdraw', validate({ params: eventsSchema.idParams }), attendance.withdraw);
 

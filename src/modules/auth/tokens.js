@@ -77,6 +77,6 @@ function verifyQrToken(token, action) {
 }
 
 module.exports = {
-    signSessionToken, sessionExpiry, verifySessionToken, signResetToken, isValidResetToken,
+    deriveKey, signSessionToken, sessionExpiry, verifySessionToken, signResetToken, isValidResetToken,
     signEmailToken, readEmailToken, signQrToken, verifyQrToken,
 };

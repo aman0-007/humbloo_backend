@@ -1179,6 +1179,81 @@ schemas:
         type: string
       refreshIntervalMs:
         type: integer
+  SoundTicket:
+    type: object
+    description: Times are Unix seconds
+    required:
+      - purpose
+      - domainId
+      - subjectId
+      - secret
+      - validUntil
+    properties:
+      purpose:
+        type: string
+        enum:
+          - ticket
+      domainId:
+        type: integer
+      subjectId:
+        type: integer
+        description: Stands for the registration
+      secret:
+        type: string
+        description: Base64
+      validUntil:
+        type: integer
+  SoundKey:
+    type: object
+    description: Times are Unix seconds
+    required:
+      - domainId
+      - secret
+      - validFrom
+      - validUntil
+    properties:
+      domainId:
+        type: integer
+      secret:
+        type: string
+        description: Base64
+      validFrom:
+        type: integer
+      validUntil:
+        type: integer
+  SoundCheck:
+    type: object
+    required:
+      - first_name
+      - last_name
+      - already
+      - status
+      - check_in_time
+      - check_out_time
+      - hours_logged
+    properties:
+      first_name:
+        type: string
+      last_name:
+        type: string
+      already:
+        type: boolean
+        description: The person was checked in or out before
+      status:
+        type: string
+        enum:
+          - present
+      check_in_time:
+        type: string
+        format: date-time
+        nullable: true
+      check_out_time:
+        type: string
+        format: date-time
+        nullable: true
+      hours_logged:
+        type: string
+        description: Decimal number as text, e.g. "3.00"
   Attendance:
     type: object
     required:

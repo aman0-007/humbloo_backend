@@ -1,6 +1,6 @@
 # Chembur Samithi Seva – Complete Backend API Reference
 
-> Reference manual covering all **57 router API endpoints** grouped by audience (**Public**, **Auth**, **Volunteer**, and **Admin**).
+> Reference manual covering all **60 router API endpoints** grouped by audience (**Public**, **Auth**, **Volunteer**, and **Admin**).
 > Generated automatically from `docs/openapi/*.yaml`.
 
 ---
@@ -9,8 +9,8 @@
 1. [Global Architectural Conventions](#1-global-architectural-conventions)
 2. [Public Endpoints (Guest / Unauthenticated)](#2-public-endpoints-guest--unauthenticated) (6 endpoints)
 3. [Authentication & Session Endpoints](#3-authentication--session-endpoints) (9 endpoints)
-4. [Volunteer Portal Endpoints (Role: volunteer)](#4-volunteer-portal-endpoints-role-volunteer) (15 endpoints)
-5. [Admin Management Endpoints (Role: admin)](#5-admin-management-endpoints-role-admin) (27 endpoints)
+4. [Volunteer Portal Endpoints (Role: volunteer)](#4-volunteer-portal-endpoints-role-volunteer) (16 endpoints)
+5. [Admin Management Endpoints (Role: admin)](#5-admin-management-endpoints-role-admin) (29 endpoints)
 6. [Response Codes & Standard Error Matrix](#6-response-codes--standard-error-matrix)
 7. [Returned Objects](#7-returned-objects)
 
@@ -511,6 +511,26 @@ Validation errors also include an `errors` array describing each invalid field.
 - **Expected HTTP Status Codes**:
   - **`200`**: Successfully withdrawn
   - **`400`**: Not registered, already withdrawn, attendance already marked, non-published event, or past cutoff
+  - **`401`**: Unauthorized
+  - **`403`**: Forbidden (Volunteer role required)
+  - **`404`**: Event not found
+  - **`500`**: Server error
+
+---
+
+### `GET /api/volunteer/events/{id}/sound-ticket`
+
+**Summary**: Ticket for checking in or out by sound
+
+**Description**: The key with which the member's phone says hello to the organiser's phone, in the format of the `noctule` package. It only speaks for this registration and works from 30 minutes before the start until 2 hours after the end. Holds a secret, so keep it in memory only.
+
+- **Authentication**: Bearer token or `sevalog_session` cookie (Volunteer)
+- **URL / Query Parameters**:
+  - `id` (In: `path`, Type: `string` *(Required)* [format: `uuid`]) — Event UUID
+- **Request Body**: None
+- **Expected HTTP Status Codes**:
+  - **`200`**: Success — `data`: [SoundTicket](#soundticket)
+  - **`400`**: Not registered, non-published event, or outside the time window
   - **`401`**: Unauthorized
   - **`403`**: Forbidden (Volunteer role required)
   - **`404`**: Event not found
@@ -1236,6 +1256,49 @@ Validation errors also include an `errors` array describing each invalid field.
 
 ---
 
+### `GET /api/admin/events/{id}/sound-key`
+
+**Summary**: Key for hearing members check in by sound
+
+**Description**: Lets an organiser's phone recognise the sound tickets of this event, in the format of the `noctule` package. Holds a secret that can make every ticket of the event, so keep it in memory only.
+
+- **Authentication**: Bearer token or `sevalog_session` cookie (Admin)
+- **URL / Query Parameters**:
+  - `id` (In: `path`, Type: `string` *(Required)* [format: `uuid`]) — Event UUID
+- **Request Body**: None
+- **Expected HTTP Status Codes**:
+  - **`200`**: Success — `data`: [SoundKey](#soundkey)
+  - **`400`**: Non-published event or outside the time window
+  - **`401`**: Unauthorized
+  - **`403`**: Forbidden (Admin role required)
+  - **`404`**: Event not found
+  - **`500`**: Server error
+
+---
+
+### `POST /api/admin/events/{id}/sound-check`
+
+**Summary**: Check in or out the person whose sound was heard
+
+**Description**: The organiser's phone has already checked the signature of the sound. Hearing somebody again changes nothing and answers with `already` set to true.
+
+- **Authentication**: Bearer token or `sevalog_session` cookie (Admin)
+- **Content-Type**: `application/json`
+- **URL / Query Parameters**:
+  - `id` (In: `path`, Type: `string` *(Required)* [format: `uuid`]) — Event UUID
+- **JSON Request Body Parameters**:
+  - `type` (`string` *(Required)* [Allowed: `checkin`, `checkout`])
+  - `subject_id` (`integer` *(Required)* [min: `0`, max: `281474976710655`]) — The number of the ticket that was heard
+- **Expected HTTP Status Codes**:
+  - **`200`**: Success — `data`: [SoundCheck](#soundcheck)
+  - **`400`**: Waitlisted, not checked in yet, non-published event, or outside the time window
+  - **`401`**: Unauthorized
+  - **`403`**: Forbidden (Admin role required)
+  - **`404`**: Event or registration not found
+  - **`500`**: Server error
+
+---
+
 ### `POST /api/admin/volunteers/{id}/reactivate`
 
 **Summary**: Restore a deactivated volunteer account
@@ -1588,6 +1651,31 @@ Fields of the objects in `data`. "Nullable" fields are always present but can be
 - `type` (`string` *(Required)* [Allowed: `checkin`, `checkout`])
 - `token` (`string` *(Required)*)
 - `refreshIntervalMs` (`integer` *(Required)*)
+
+### SoundTicket
+
+- `purpose` (`string` *(Required)* [Allowed: `ticket`])
+- `domainId` (`integer` *(Required)*)
+- `subjectId` (`integer` *(Required)*) — Stands for the registration
+- `secret` (`string` *(Required)*) — Base64
+- `validUntil` (`integer` *(Required)*)
+
+### SoundKey
+
+- `domainId` (`integer` *(Required)*)
+- `secret` (`string` *(Required)*) — Base64
+- `validFrom` (`integer` *(Required)*)
+- `validUntil` (`integer` *(Required)*)
+
+### SoundCheck
+
+- `first_name` (`string` *(Required)*)
+- `last_name` (`string` *(Required)*)
+- `already` (`boolean` *(Required)*) — The person was checked in or out before
+- `status` (`string` *(Required)* [Allowed: `present`])
+- `check_in_time` (`string` *(Required)* [nullable, format: `date-time`])
+- `check_out_time` (`string` *(Required)* [nullable, format: `date-time`])
+- `hours_logged` (`string` *(Required)*) — Decimal number as text, e.g. "3.00"
 
 ### Attendance
 

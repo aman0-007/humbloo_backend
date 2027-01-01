@@ -1,11 +1,12 @@
-const { withTransaction } = require('../../config/database');
+const { pool, withTransaction } = require('../../config/database');
 const { badRequest, notFound } = require('../../common/errors');
 const { HOUR, MINUTE } = require('../../common/time');
 const events = require('../events/events.repository');
 const timeline = require('../events/timeline.repository');
-const { assertCheckoutWindow, CHECKIN_OPENS_BEFORE } = require('../events/events.rules');
+const { assertCheckoutWindow, assertSoundWindow, CHECKIN_OPENS_BEFORE } = require('../events/events.rules');
 const { verifyQrToken } = require('../auth/tokens');
 const repository = require('./attendance.repository');
+const sound = require('./sound');
 const { promoteWaitlist } = require('./waitlist');
 
 const { ACTIONS } = timeline;
@@ -64,46 +65,89 @@ const withdraw = (eventId, userId) =>
         await promoteWaitlist(client, eventId, event);
     });
 
-const checkIn = (token, userId) => {
-    const eventId = verifyQrToken(token, 'checkin');
-    return withTransaction(async (client) => {
+async function arrive(client, event, attendance, action) {
+    const now = event.db_now;
+    if (event.status !== 'published') throw badRequest('Check-in is unavailable for this event status.');
+    if (now.getTime() < event.starts_at.getTime() - CHECKIN_OPENS_BEFORE) {
+        throw badRequest('Check-in opens 30 minutes before the event.');
+    }
+    if (now > event.ends_at) throw badRequest('Event has already ended.');
+
+    if (!attendance) throw badRequest('You are not registered for this event.');
+    if (attendance.status === 'present') throw badRequest('Already checked in.');
+    if (attendance.status !== 'registered') throw badRequest(`Cannot check in. Current status is '${attendance.status}'.`);
+
+    const updated = await repository.update(client, attendance.attendance_id, { status: 'present', check_in_time: now });
+    await timeline.log(client, event.event_id, attendance.volunteer_id, action);
+    return updated;
+}
+
+async function leave(client, event, attendance, action) {
+    const now = event.db_now;
+    if (event.status !== 'published') throw badRequest('Checkout is unavailable for this event.');
+    assertCheckoutWindow(event, now);
+
+    if (!attendance) throw badRequest('You are not registered for this event.');
+    if (attendance.status !== 'present') throw badRequest('You must check in before checking out.');
+    if (attendance.check_out_time) throw badRequest('You have already checked out.');
+
+    const updated = await repository.update(client, attendance.attendance_id, { check_out_time: now });
+    await timeline.log(client, event.event_id, attendance.volunteer_id, action);
+    return updated;
+}
+
+const scan = (eventId, userId, step, action) =>
+    withTransaction(async (client) => {
         const event = await lockEvent(client, eventId);
-        const now = event.db_now;
-        if (event.status !== 'published') throw badRequest('Check-in is unavailable for this event status.');
-        if (now.getTime() < event.starts_at.getTime() - CHECKIN_OPENS_BEFORE) {
-            throw badRequest('Check-in opens 30 minutes before the event.');
-        }
-        if (now > event.ends_at) throw badRequest('Event has already ended.');
-
-        const attendance = await repository.lockForVolunteer(client, eventId, userId);
-        if (!attendance) throw badRequest('You are not registered for this event.');
-        if (attendance.status === 'present') throw badRequest('Already checked in.');
-        if (attendance.status !== 'registered') throw badRequest(`Cannot check in. Current status is '${attendance.status}'.`);
-
-        const updated = await repository.update(client, attendance.attendance_id, { status: 'present', check_in_time: now });
-        await timeline.log(client, eventId, userId, ACTIONS.checkedIn);
-        return updated;
+        return step(client, event, await repository.lockForVolunteer(client, eventId, userId), action);
     });
-};
 
-const checkOut = (token, userId) => {
-    const eventId = verifyQrToken(token, 'checkout');
-    return withTransaction(async (client) => {
+const checkIn = (token, userId) => scan(verifyQrToken(token, 'checkin'), userId, arrive, ACTIONS.checkedIn);
+const checkOut = (token, userId) => scan(verifyQrToken(token, 'checkout'), userId, leave, ACTIONS.checkedOut);
+
+async function soundEvent(eventId) {
+    const event = await events.findForQr(pool, eventId);
+    if (!event) throw notFound('Event not found.');
+    assertSoundWindow(event, event.db_now);
+    return event;
+}
+
+const createOrganiserKey = async (eventId) => sound.organiserKey(await soundEvent(eventId));
+
+async function createSoundTicket(eventId, userId) {
+    const event = await soundEvent(eventId);
+    const attendance = await repository.findForVolunteer(pool, eventId, userId);
+    if (!attendance || !TAKES_A_PLACE.includes(attendance.status)) throw badRequest('You are not registered for this event.');
+    return sound.memberTicket(event, attendance.attendance_id);
+}
+
+const NO_ENTRY = { waitlisted: 'is still on the waitlist.', withdrawn: 'has given up the place.', absent: 'was marked as absent.' };
+
+/**
+ * An organiser's phone heard a ticket and checked its signature. A phone that missed the answer plays
+ * its ticket again, so hearing somebody twice is not a mistake.
+ */
+const checkBySound = (eventId, { type, subject_id: number }) =>
+    withTransaction(async (client) => {
         const event = await lockEvent(client, eventId);
-        const now = event.db_now;
-        if (event.status !== 'published') throw badRequest('Checkout is unavailable for this event.');
-        assertCheckoutWindow(event, now);
+        const person = (await repository.roster(client, eventId)).find((x) => sound.soundNumber(x.attendance_id) === number);
+        if (!person) throw notFound('This person is not registered for this event.');
 
-        const attendance = await repository.lockForVolunteer(client, eventId, userId);
-        if (!attendance) throw badRequest('You are not registered for this event.');
-        if (attendance.status !== 'present') throw badRequest('You must check in before checking out.');
-        if (attendance.check_out_time) throw badRequest('You have already checked out.');
+        const attendance = await repository.lockById(client, eventId, person.attendance_id);
+        const arriving = type === 'checkin';
+        const answer = (row, already) => ({
+            first_name: person.first_name, last_name: person.last_name, already, status: row.status,
+            check_in_time: row.check_in_time, check_out_time: row.check_out_time, hours_logged: row.hours_logged,
+        });
+        if (attendance.status === 'present' && (arriving || attendance.check_out_time)) return answer(attendance, true);
+        if (NO_ENTRY[attendance.status]) throw badRequest(`${person.first_name} ${NO_ENTRY[attendance.status]}`);
+        if (!arriving && attendance.status !== 'present') throw badRequest(`${person.first_name} has not checked in yet.`);
 
-        const updated = await repository.update(client, attendance.attendance_id, { check_out_time: now });
-        await timeline.log(client, eventId, userId, ACTIONS.checkedOut);
-        return updated;
+        const updated = arriving
+            ? await arrive(client, event, attendance, ACTIONS.checkedInBySound)
+            : await leave(client, event, attendance, ACTIONS.checkedOutBySound);
+        return answer(updated, false);
     });
-};
 
 /**
  * Times to fill in when an admin marks somebody present without giving times or
@@ -190,4 +234,7 @@ const updateByRegistration = (eventId, attendanceId, changes, adminId) =>
 const updateByVolunteer = (eventId, { volunteer_id: volunteerId, ...changes }, adminId) =>
     updateManually(eventId, (client) => repository.lockForVolunteer(client, eventId, volunteerId), changes, adminId);
 
-module.exports = { register, withdraw, checkIn, checkOut, updateByRegistration, updateByVolunteer, defaultTimes };
+module.exports = {
+    register, withdraw, checkIn, checkOut, createOrganiserKey, createSoundTicket, checkBySound,
+    updateByRegistration, updateByVolunteer, defaultTimes,
+};
