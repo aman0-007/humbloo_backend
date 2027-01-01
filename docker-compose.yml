@@ -1,7 +1,7 @@
 # One-command stack: PostgreSQL 16 -> migrations (tables, PL/pgSQL functions, triggers, views, indexes) -> API + Mailpit.
 #   docker compose up --build              API on http://localhost:5000, Mailpit on http://localhost:8025
 #   docker compose --profile web up        also the website on http://localhost:3000
-#                                          (expects the sevalog repository next to this one)
+#                                          (expects the humbloo repository next to this one)
 name: humbloo
 
 x-logging: &default-logging
@@ -42,7 +42,7 @@ services:
 
   migrate:
     build: .
-    image: sevalog-api
+    image: humbloo-api
     environment:
       NODE_ENV: ${NODE_ENV:-development}
       DATABASE_URL: postgres://humbloo:${POSTGRES_PASSWORD:-humbloo}@db:5432/humbloo
@@ -53,7 +53,7 @@ services:
     <<: *hardened
 
   api:
-    image: sevalog-api
+    image: humbloo-api
     pull_policy: never
     init: true
     stop_grace_period: 15s
@@ -95,8 +95,8 @@ services:
 
   web:
     profiles: [web]
-    build: ${FRONTEND_PATH:-../sevalog}
-    image: sevalog-web
+    build: ${FRONTEND_PATH:-../humbloo}
+    image: humbloo-web
     mem_limit: 256m
     pids_limit: 100
     environment:

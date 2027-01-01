@@ -81,19 +81,20 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
-        with: { path: sevalog_backend }
+        with: { path: humbloo_backend }
       - uses: actions/checkout@v6
-        with: { repository: aman0-007/sevalog, path: sevalog }
+        with: { repository: aman0-007/humbloo, path: humbloo }
       - name: Set up twice, the second time keeps the settings
-        working-directory: sevalog_backend
+        working-directory: humbloo_backend
         run: |
           printf 'EMAIL_USER=someone@example.org\nEMAIL_PASSWORD=ab cd$ef\n' > "$RUNNER_TEMP/email.env"
+          export CORS_ORIGINS=https://someone.github.io
           ./scripts/setup-server.sh humbloo.example.org "$RUNNER_TEMP/email.env"
           cp .env "$RUNNER_TEMP/before.env"
           ./scripts/setup-server.sh
           cmp .env "$RUNNER_TEMP/before.env"
       - name: Smoke test
-        working-directory: sevalog_backend
+        working-directory: humbloo_backend
         run: |
           set -x
           curl -fsS http://localhost:5000/api/ready
@@ -102,6 +103,7 @@ jobs:
           test "$(docker compose exec -T api printenv EMAIL_PASSWORD)" = 'ab cd$ef'
           test -z "$(docker port "$(docker compose ps -q db)")"
           test -z "$(docker compose ps -q mail)"
+          curl -fsS -D - -o /dev/null -H 'Origin: https://someone.github.io' http://localhost:5000/api/public/impact-stats | grep -qi 'access-control-allow-origin: https://someone.github.io'
       - if: failure()
-        working-directory: sevalog_backend
+        working-directory: humbloo_backend
         run: docker compose logs

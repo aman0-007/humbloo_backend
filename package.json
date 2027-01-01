@@ -1,5 +1,5 @@
 {
-  "name": "sevalog_backend",
+  "name": "humbloo_backend",
   "version": "1.0.0",
   "description": "REST API for Sevalog, the Chembur Samithi seva management system",
   "main": "server.js",

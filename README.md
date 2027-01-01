@@ -1,7 +1,7 @@
-# Sevalog API
+# Humbloo API
 
 Backend of the Chembur Samithi seva management system: Node.js 24, Express 5, PostgreSQL 16.
-The website lives in the [sevalog](https://github.com/aman0-007/sevalog) repository.
+The website lives in the [humbloo](https://github.com/aman0-007/humbloo) repository.
 
 Upgrading an installation from before version 2? Read [docs/UPGRADE.md](docs/UPGRADE.md) first.
 
@@ -23,13 +23,13 @@ make docker-seed
 | :-- | :-- |
 | http://localhost:5000/api/api-docs | API documentation, try requests here |
 | http://localhost:8025 | Mailbox that catches every email the API sends |
-| http://localhost:3000 | Website, with `make docker-up-web` and the `sevalog` repository next to this one |
+| http://localhost:3000 | Website, with `make docker-up-web` and the `humbloo` repository next to this one |
 
 `make docker-seed` prints the demo logins.
 
 **Without Docker**: run `make setup`, put your PostgreSQL address into `.env`, then `make db-up`, `make db-seed` and `make dev`.
 
-**On a server** (Docker, nginx and a certificate from certbot), with the `sevalog` repository next to this one. The file holds `EMAIL_USER` and `EMAIL_PASSWORD`:
+**On a server** (Docker, nginx and a certificate from certbot), with the `humbloo` repository next to this one. The file holds `EMAIL_USER` and `EMAIL_PASSWORD`:
 
 ```bash
 ./scripts/setup-server.sh example.org /root/email.env && sudo ./scripts/setup-nginx.sh

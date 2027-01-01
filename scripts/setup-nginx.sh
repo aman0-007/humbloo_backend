@@ -34,7 +34,7 @@ headers="proxy_http_version 1.1;
         proxy_set_header X-Forwarded-Proto \$scheme;"
 
 cat > "$site" << END
-# Written by scripts/setup-nginx.sh of sevalog_backend
+# Written by scripts/setup-nginx.sh of humbloo_backend
 server {
     server_name $domain;
     $tls

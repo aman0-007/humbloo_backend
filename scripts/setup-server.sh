@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Puts database, API and website on a server with Docker. The sevalog repository must be next to this one.
+# Puts database, API and website on a server with Docker. The humbloo repository must be next to this one.
 #
 #   ./scripts/setup-server.sh example.org /root/email.env
 #
 # The second file holds EMAIL_USER and EMAIL_PASSWORD (and EMAIL_HOST, EMAIL_PORT when it is not Gmail).
+# Set CORS_ORIGINS=https://someone.github.io when the website also runs on another address.
 # Run it again without arguments after a "git pull" to update. Settings and data stay.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -11,7 +12,7 @@ cd "$(dirname "$0")/.."
 stop() { echo "$*" >&2; exit 1; }
 for tool in docker openssl ss; do command -v "$tool" > /dev/null || stop "Install $tool first."; done
 docker info > /dev/null 2>&1 || stop "Docker is not running, or this user may not use it. Try again with sudo."
-[ -f ../sevalog/Dockerfile ] || stop "The sevalog repository is missing next to this one."
+[ -f ../humbloo/Dockerfile ] || stop "The humbloo repository is missing next to this one."
 
 free_port() { local p=$1; while [ -n "$(ss -Hltn "sport = :$p")" ]; do p=$((p + 1)); done; echo "$p"; }
 setting() { sed -n "s/^$1=//p" .env | tail -n 1; }
@@ -31,6 +32,7 @@ else
     echo "JWT_SECRET=$(openssl rand -hex 32)"
     echo "FRONTEND_URL=https://$domain"
     echo "API_BASE_URL=https://$domain/api"
+    echo "CORS_ORIGINS=${CORS_ORIGINS:-}"
     echo "API_HOST_PORT=$(free_port 5000)"
     echo "WEB_HOST_PORT=$(free_port 3000)"
     echo "EMAIL_HOST=smtp.gmail.com"

@@ -59,7 +59,7 @@ admin: ## Create an admin or reset their password (set ADMIN_EMAIL, ADMIN_PASSWO
 docker-up: ## Build and start database, migrations, API and mailbox
 	$(COMPOSE) up --build -d --wait api mail
 
-docker-up-web: ## The same, plus the website from ../sevalog
+docker-up-web: ## The same, plus the website from ../humbloo
 	$(COMPOSE) --profile web up --build -d --wait api mail web
 
 docker-down: ## Stop the containers and keep the data
