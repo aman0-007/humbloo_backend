@@ -81,7 +81,7 @@ docker-seed: ## Load demo data in Docker
 	$(COMPOSE) run --rm migrate node scripts/seedDemo.js
 
 docker-psql: ## Open a SQL prompt in the Docker database
-	$(COMPOSE) exec db psql -U sevalog sevalog
+	$(COMPOSE) exec db psql -U humbloo humbloo
 
 docker-wipe: ## DELETE the Docker database (needs force=1)
 	@test "$(force)" = "1" || { echo "This deletes the Docker database. Run: make docker-wipe force=1"; exit 1; }
