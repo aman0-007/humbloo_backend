@@ -5,6 +5,7 @@ This document outlines the PostgreSQL database architecture for the Chembur Sami
 - `migrations/0002_functions_triggers_and_views.up.sql` — PL/pgSQL functions, triggers, and views
 - `migrations/0003_seed_data.up.sql` — certificate templates, ranks, and badges
 - `migrations/0004_rank_names.up.sql` — the names of the ranks
+- `migrations/0005_remove_old_program_name.up.sql` — badge and certificate texts without the old program name
 
 Docker runs all of them automatically in order before starting the API.
 

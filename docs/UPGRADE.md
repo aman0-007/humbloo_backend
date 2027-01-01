@@ -27,7 +27,7 @@ These were published in the Git history of this public repository, so treat them
 5. Create your admin account: `ADMIN_EMAIL=... ADMIN_PASSWORD=... npm run admin:create`
 6. Start the API and check `/api/ready`.
 
-To roll back all four migrations (`0001_schema_and_indexes`, `0002_functions_triggers_and_views`, `0003_seed_data`, `0004_rank_names`), run `npm run db:down -- 4` (this deletes all data).
+To roll back all five migrations (`0001_schema_and_indexes`, `0002_functions_triggers_and_views`, `0003_seed_data`, `0004_rank_names`, `0005_remove_old_program_name`), run `npm run db:down -- 5` (this deletes all data).
 
 ## What the initial schema enforces
 

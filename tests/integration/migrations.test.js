@@ -64,7 +64,7 @@ test('databases without a history or from older migration files are refused and 
     await client.query(`DROP SCHEMA ${SCHEMA} CASCADE; CREATE SCHEMA ${SCHEMA}`);
     await migrator().up();
     await client.query(`UPDATE schema_migrations SET name = '0002_from_an_older_release' WHERE version = 2`);
-    for (const command of ['up', 'down', 'status']) await assert.rejects(migrator()[command](3), /different set of migration files/, command);
+    for (const command of ['up', 'down', 'status']) await assert.rejects(migrator()[command](all.length), /different set of migration files/, command);
     assert.ok((await client.query(`SELECT to_regclass('users') AS t`)).rows[0].t);
 });
 
@@ -89,6 +89,24 @@ test('the ranks get new names at the same hours, and the old ones back', async (
     assert.deepEqual(await names(), ['New Friend', 'Helping Hand', 'Steady Light', 'Warm Heart', 'Torchbearer', 'Community Pillar', 'Living Example']);
     await migrator().down(1);
     assert.deepEqual(await names(), old);
+});
+
+test('the old program name is gone everywhere, also from issued certificates', async () => {
+    const texts = async () => (await client.query(`
+        SELECT description AS text FROM badges UNION ALL SELECT name FROM ranks UNION ALL SELECT template_text FROM certificate_templates
+        UNION ALL SELECT description FROM certificates ORDER BY 1`)).rows.map((r) => r.text);
+    await migrator().up(4);
+    await client.query(`
+        INSERT INTO users (user_id, first_name, last_name, email, password_hash, profession)
+            VALUES ('00000000-0000-4000-8000-000000000001', 'V', '1', 'v@example.org', 'x', 'x');
+        INSERT INTO tasks (assigned_to, title, status, hours_awarded) VALUES ('00000000-0000-4000-8000-000000000001', 'T', 'completed', 60);`);
+    const old = await texts();
+    assert.equal(old.filter((t) => /neev/i.test(t)).length, 10, '8 badges, the template and the certificate');
+    await migrator().up(1);
+    assert.deepEqual((await texts()).filter((t) => /neev/i.test(t)), []);
+    assert.ok((await texts()).some((t) => t.includes('60.00 verified hours</strong> and completing the core community service requirement')));
+    await migrator().down(1);
+    assert.deepEqual(await texts(), old);
 });
 
 test('a failing migration leaves nothing behind, and edited files are detected', async () => {
