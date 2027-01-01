@@ -2,7 +2,7 @@ const actionEmail = require('./actionEmail');
 
 module.exports = ({ name, email, resetUrl }) =>
     actionEmail({
-        subject: 'Reset Your Sevalog Password',
+        subject: 'Reset Your Humbloo Password',
         title: 'Password Reset Request',
         name,
         intro: `We received a request to reset the password of the account ${email}. Open this link to set a new password:`,

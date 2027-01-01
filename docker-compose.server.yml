@@ -1,0 +1,15 @@
+# Changes for a real server, used by scripts/setup-server.sh (it sets COMPOSE_FILE in .env, so "make" uses it too).
+# The database is reachable only inside Docker, and emails are really sent instead of going to the test mailbox.
+services:
+  db:
+    ports: !reset []
+
+  api:
+    depends_on: !override
+      migrate: { condition: service_completed_successfully }
+
+  mail:
+    profiles: [mail]
+
+  web:
+    restart: unless-stopped

@@ -29,6 +29,14 @@ make docker-seed
 
 **Without Docker**: run `make setup`, put your PostgreSQL address into `.env`, then `make db-up`, `make db-seed` and `make dev`.
 
+**On a server** (Docker, nginx and a certificate from certbot), with the `sevalog` repository next to this one. The file holds `EMAIL_USER` and `EMAIL_PASSWORD`:
+
+```bash
+./scripts/setup-server.sh example.org /root/email.env && sudo ./scripts/setup-nginx.sh
+```
+
+To update, `git pull` both repositories and run `./scripts/setup-server.sh`. Settings and data stay.
+
 `make` alone lists every command. Without make, use the npm scripts in `package.json`; they do the same.
 
 ## Structure

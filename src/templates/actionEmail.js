@@ -12,7 +12,7 @@ ${validity}
 ${ignore}
 
 Best regards,
-Sevalog Team`,
+Humbloo Team`,
     html: `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -51,7 +51,7 @@ Sevalog Team`,
                           </table>
                         </td>
                         <td style="vertical-align: middle;">
-                          <span style="font-size: 17px; font-weight: 700; letter-spacing: 0.5px; color: #0f172a;">SEVALOG</span>
+                          <span style="font-size: 17px; font-weight: 700; letter-spacing: 0.5px; color: #0f172a;">HUMBLOO</span>
                           <span style="display: block; font-size: 12px; color: #64748b; font-weight: 500;">Volunteer Management Portal</span>
                         </td>
                       </tr>
@@ -123,7 +123,7 @@ Sevalog Team`,
           <tr>
             <td style="background-color: #f8fafc; border-top: 1px solid #e2e8f0; padding: 18px 32px; text-align: center;">
               <p style="color: #64748b; font-size: 12px; margin: 0 0 4px 0;">
-                Sevalog &bull; Chembur Samithi
+                Humbloo &bull; Chembur Samithi
               </p>
               <p style="color: #94a3b8; font-size: 11px; margin: 0;">
                 This is an automated system notification.

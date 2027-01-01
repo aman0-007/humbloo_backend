@@ -19,7 +19,7 @@ const transporter = isConfigured
 /** Sends one email. Throws when delivery fails or email is not configured. */
 async function sendMail({ to, subject, text, html }) {
     if (!transporter) throw new Error('Email is not configured (EMAIL_USER / EMAIL_PASSWORD).');
-    return transporter.sendMail({ from: env.email.from || `"Sevalog Team" <${env.email.user}>`, to, subject, text, html });
+    return transporter.sendMail({ from: env.email.from || `"Humbloo" <${env.email.user}>`, to, subject, text, html });
 }
 
 const close = () => transporter?.close();

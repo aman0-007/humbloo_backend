@@ -14,7 +14,7 @@ function assertOwnPage(req) {
         const parsed = new URL(origin);
         if (parsed.protocol === `${req.protocol}:` && parsed.host === req.headers.host) return;
     }
-    throw forbidden('This request did not come from the SevaLog website.', 'ORIGIN_REJECTED');
+    throw forbidden('This request did not come from the Humbloo website.', 'ORIGIN_REJECTED');
 }
 
 function readToken(req) {
