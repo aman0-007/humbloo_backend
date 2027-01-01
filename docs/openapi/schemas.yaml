@@ -2035,6 +2035,344 @@ schemas:
         enum:
           - admin
           - volunteer
+  StatisticsGroup:
+    type: object
+    required:
+      - name
+      - volunteers
+      - active_volunteers
+      - hours
+      - average_hours
+    properties:
+      name:
+        type: string
+      volunteers:
+        type: integer
+      active_volunteers:
+        type: integer
+      hours:
+        type: number
+      average_hours:
+        type: number
+        description: Per volunteer
+  AdminStatistics:
+    type: object
+    required:
+      - generated_at
+      - people
+      - hours
+      - outings
+      - tasks
+      - certificates
+      - genders
+      - age_groups
+      - colleges
+      - cities
+      - blood_groups
+      - interests
+      - months
+      - categories
+      - ranks
+      - badges
+      - top_volunteers
+      - top_outings
+    properties:
+      generated_at:
+        type: string
+        format: date-time
+      people:
+        type: object
+        required:
+          - volunteers
+          - active_volunteers
+          - returning_volunteers
+          - reached_60_hours
+          - new_this_month
+          - unconfirmed_email
+          - activities
+          - deactivated
+          - active_percent
+          - returning_percent
+        properties:
+          volunteers:
+            type: integer
+          active_volunteers:
+            type: integer
+            description: With at least one activity that counts
+          returning_volunteers:
+            type: integer
+            description: With more than one activity
+          reached_60_hours:
+            type: integer
+          new_this_month:
+            type: integer
+          unconfirmed_email:
+            type: integer
+          activities:
+            type: integer
+          deactivated:
+            type: integer
+          active_percent:
+            type: integer
+          returning_percent:
+            type: integer
+            description: Share of the active volunteers
+      hours:
+        type: object
+        required:
+          - total
+          - average_per_volunteer
+          - average_per_active_volunteer
+          - median_per_active_volunteer
+          - average_per_activity
+        properties:
+          total:
+            type: number
+            description: Everybody, also people who left and organisers with tasks
+          average_per_volunteer:
+            type: number
+          average_per_active_volunteer:
+            type: number
+          median_per_active_volunteer:
+            type: number
+          average_per_activity:
+            type: number
+      outings:
+        type: object
+        required:
+          - completed
+          - upcoming
+          - to_close
+          - drafts
+          - cancelled
+          - present
+          - absent
+          - withdrawn
+          - average_people
+          - people_needed
+          - attendance_percent
+          - filled_percent
+        properties:
+          completed:
+            type: integer
+          upcoming:
+            type: integer
+          to_close:
+            type: integer
+          drafts:
+            type: integer
+          cancelled:
+            type: integer
+          present:
+            type: integer
+          absent:
+            type: integer
+          withdrawn:
+            type: integer
+          average_people:
+            type: number
+          people_needed:
+            type: integer
+          attendance_percent:
+            type: integer
+            description: Present of present and absent
+          filled_percent:
+            type: integer
+            description: Present of the people who were needed
+      tasks:
+        type: object
+        required:
+          - total
+          - open
+          - to_check
+          - completed
+          - cancelled
+          - late
+          - hours
+          - completed_percent
+        properties:
+          total:
+            type: integer
+          open:
+            type: integer
+          to_check:
+            type: integer
+          completed:
+            type: integer
+          cancelled:
+            type: integer
+          late:
+            type: integer
+          hours:
+            type: number
+          completed_percent:
+            type: integer
+            description: Without cancelled tasks
+      certificates:
+        type: object
+        required:
+          - total
+          - for_outings
+          - for_tasks
+          - for_60_hours
+        properties:
+          total:
+            type: integer
+          for_outings:
+            type: integer
+          for_tasks:
+            type: integer
+          for_60_hours:
+            type: integer
+      genders:
+        type: array
+        items:
+          $ref: "#/components/schemas/StatisticsGroup"
+      age_groups:
+        type: array
+        items:
+          $ref: "#/components/schemas/StatisticsGroup"
+      colleges:
+        type: array
+        items:
+          $ref: "#/components/schemas/StatisticsGroup"
+      cities:
+        type: array
+        items:
+          $ref: "#/components/schemas/StatisticsGroup"
+      blood_groups:
+        type: array
+        items:
+          type: object
+          required:
+            - name
+            - volunteers
+          properties:
+            name:
+              type: string
+            volunteers:
+              type: integer
+      interests:
+        type: array
+        items:
+          type: object
+          required:
+            - name
+            - volunteers
+          properties:
+            name:
+              type: string
+            volunteers:
+              type: integer
+      months:
+        type: array
+        items:
+          type: object
+          required:
+            - month
+            - new_volunteers
+            - outings
+            - active_volunteers
+            - hours
+          properties:
+            month:
+              type: string
+              description: YYYY-MM
+            new_volunteers:
+              type: integer
+            outings:
+              type: integer
+            active_volunteers:
+              type: integer
+            hours:
+              type: number
+      categories:
+        type: array
+        items:
+          type: object
+          required:
+            - name
+            - outings
+            - participations
+            - hours
+          properties:
+            name:
+              type: string
+            outings:
+              type: integer
+            participations:
+              type: integer
+            hours:
+              type: number
+      ranks:
+        type: array
+        items:
+          type: object
+          required:
+            - name
+            - min_hours
+            - volunteers
+          properties:
+            name:
+              type: string
+            min_hours:
+              type: number
+            volunteers:
+              type: integer
+      badges:
+        type: array
+        items:
+          type: object
+          required:
+            - name
+            - volunteers
+          properties:
+            name:
+              type: string
+            volunteers:
+              type: integer
+      top_volunteers:
+        type: array
+        items:
+          type: object
+          required:
+            - user_id
+            - name
+            - hours
+            - activities
+          properties:
+            user_id:
+              type: string
+              format: uuid
+            name:
+              type: string
+            hours:
+              type: number
+            activities:
+              type: integer
+      top_outings:
+        type: array
+        items:
+          type: object
+          required:
+            - event_id
+            - title
+            - event_date
+            - volunteers
+            - hours
+          properties:
+            event_id:
+              type: string
+              format: uuid
+            title:
+              type: string
+            event_date:
+              type: string
+              format: date
+            volunteers:
+              type: integer
+            hours:
+              type: number
   AdminDashboard:
     type: object
     required:

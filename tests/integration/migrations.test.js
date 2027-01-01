@@ -41,7 +41,6 @@ after(async () => {
 });
 
 test('every down migration restores exactly the schema from before its up migration', async () => {
-    assert.equal(all.length, 3, 'initial setup uses three separated migration pairs');
     const beforeSteps = [await snapshot()];
     for (const _ of all) {
         await migrator().up(1);
@@ -75,17 +74,28 @@ test('reverting the seed data keeps badges that volunteers have earned', async (
         INSERT INTO users (user_id, first_name, last_name, email, password_hash, profession)
             VALUES ('00000000-0000-4000-8000-000000000001', 'V', '1', 'v@example.org', 'x', 'x');
         INSERT INTO tasks (assigned_to, title, status, hours_awarded) VALUES ('00000000-0000-4000-8000-000000000001', 'T', 'completed', 3);`);
-    await migrator().down(1);
+    await migrator().down(all.length - 2); // the seed data is migration 3
     await migrator().up();
     assert.equal((await client.query('SELECT COUNT(*)::int AS c FROM user_badges')).rows[0].c, 1);
     assert.equal((await client.query('SELECT COUNT(*)::int AS c FROM badges')).rows[0].c, 21);
 });
 
+test('the ranks get new names at the same hours, and the old ones back', async () => {
+    const names = async () => (await client.query('SELECT name FROM ranks ORDER BY min_hours')).rows.map((r) => r.name);
+    await migrator().up(3);
+    const old = await names();
+    assert.equal(old[1], 'Spark of Change');
+    await migrator().up(1);
+    assert.deepEqual(await names(), ['New Friend', 'Helping Hand', 'Steady Light', 'Warm Heart', 'Torchbearer', 'Community Pillar', 'Living Example']);
+    await migrator().down(1);
+    assert.deepEqual(await names(), old);
+});
+
 test('a failing migration leaves nothing behind, and edited files are detected', async () => {
-    const broken = [...all, { version: 4, id: '0004_broken', up: 'CREATE TABLE half (id int); SELECT nope;', down: '' }];
-    await assert.rejects(migrator(broken).up(), /0004_broken \(up\) failed and was rolled back/);
+    const broken = [...all, { version: all.length + 1, id: '9999_broken', up: 'CREATE TABLE half (id int); SELECT nope;', down: '' }];
+    await assert.rejects(migrator(broken).up(), /9999_broken \(up\) failed and was rolled back/);
     assert.equal((await client.query(`SELECT to_regclass('half') AS t`)).rows[0].t, null);
-    assert.equal((await migrator().status()).filter((m) => m.appliedAt).length, 3);
+    assert.equal((await migrator().status()).filter((m) => m.appliedAt).length, all.length);
     await assert.rejects(migrator([{ ...all[0], up: `${all[0].up} -- edited` }, ...all.slice(1)]).up(), /edited after it was applied/);
 });
 

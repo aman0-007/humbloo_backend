@@ -1,6 +1,6 @@
 # Chembur Samithi Seva – Complete Backend API Reference
 
-> Reference manual covering all **56 router API endpoints** grouped by audience (**Public**, **Auth**, **Volunteer**, and **Admin**).
+> Reference manual covering all **57 router API endpoints** grouped by audience (**Public**, **Auth**, **Volunteer**, and **Admin**).
 > Generated automatically from `docs/openapi/*.yaml`.
 
 ---
@@ -10,7 +10,7 @@
 2. [Public Endpoints (Guest / Unauthenticated)](#2-public-endpoints-guest--unauthenticated) (6 endpoints)
 3. [Authentication & Session Endpoints](#3-authentication--session-endpoints) (9 endpoints)
 4. [Volunteer Portal Endpoints (Role: volunteer)](#4-volunteer-portal-endpoints-role-volunteer) (15 endpoints)
-5. [Admin Management Endpoints (Role: admin)](#5-admin-management-endpoints-role-admin) (26 endpoints)
+5. [Admin Management Endpoints (Role: admin)](#5-admin-management-endpoints-role-admin) (27 endpoints)
 6. [Response Codes & Standard Error Matrix](#6-response-codes--standard-error-matrix)
 7. [Returned Objects](#7-returned-objects)
 
@@ -672,6 +672,23 @@ Validation errors also include an `errors` array describing each invalid field.
 - **Request Body**: None
 - **Expected HTTP Status Codes**:
   - **`200`**: Dashboard stats retrieved successfully — `data`: [AdminDashboard](#admindashboard)
+  - **`401`**: Unauthorized
+  - **`403`**: Forbidden (Admin role required)
+  - **`500`**: Server error
+
+---
+
+### `GET /api/admin/statistics`
+
+**Summary**: Get all statistics
+
+**Description**: Totals, averages and groups (gender, age, college, city, month, kind of work) for the statistics page on the website. Volunteers are active accounts with the role volunteer. Only numbers about groups, no private details of single people.
+
+- **Authentication**: Bearer token or `sevalog_session` cookie (Admin)
+- **URL / Query Parameters**: None
+- **Request Body**: None
+- **Expected HTTP Status Codes**:
+  - **`200`**: Statistics retrieved successfully — `data`: [AdminStatistics](#adminstatistics)
   - **`401`**: Unauthorized
   - **`403`**: Forbidden (Admin role required)
   - **`500`**: Server error
@@ -1798,6 +1815,101 @@ Fields of the objects in `data`. "Nullable" fields are always present but can be
 - `first_name` (`string` *(Required)*)
 - `last_name` (`string` *(Required)*)
 - `role` (`string` *(Required)* [Allowed: `admin`, `volunteer`])
+
+### StatisticsGroup
+
+- `name` (`string` *(Required)*)
+- `volunteers` (`integer` *(Required)*)
+- `active_volunteers` (`integer` *(Required)*)
+- `hours` (`number` *(Required)*)
+- `average_hours` (`number` *(Required)*) — Per volunteer
+
+### AdminStatistics
+
+- `generated_at` (`string` *(Required)* [format: `date-time`])
+- `people` (`object` *(Required)*)
+  - `volunteers` (`integer` *(Required)*)
+  - `active_volunteers` (`integer` *(Required)*) — With at least one activity that counts
+  - `returning_volunteers` (`integer` *(Required)*) — With more than one activity
+  - `reached_60_hours` (`integer` *(Required)*)
+  - `new_this_month` (`integer` *(Required)*)
+  - `unconfirmed_email` (`integer` *(Required)*)
+  - `activities` (`integer` *(Required)*)
+  - `deactivated` (`integer` *(Required)*)
+  - `active_percent` (`integer` *(Required)*)
+  - `returning_percent` (`integer` *(Required)*) — Share of the active volunteers
+- `hours` (`object` *(Required)*)
+  - `total` (`number` *(Required)*) — Everybody, also people who left and organisers with tasks
+  - `average_per_volunteer` (`number` *(Required)*)
+  - `average_per_active_volunteer` (`number` *(Required)*)
+  - `median_per_active_volunteer` (`number` *(Required)*)
+  - `average_per_activity` (`number` *(Required)*)
+- `outings` (`object` *(Required)*)
+  - `completed` (`integer` *(Required)*)
+  - `upcoming` (`integer` *(Required)*)
+  - `to_close` (`integer` *(Required)*)
+  - `drafts` (`integer` *(Required)*)
+  - `cancelled` (`integer` *(Required)*)
+  - `present` (`integer` *(Required)*)
+  - `absent` (`integer` *(Required)*)
+  - `withdrawn` (`integer` *(Required)*)
+  - `average_people` (`number` *(Required)*)
+  - `people_needed` (`integer` *(Required)*)
+  - `attendance_percent` (`integer` *(Required)*) — Present of present and absent
+  - `filled_percent` (`integer` *(Required)*) — Present of the people who were needed
+- `tasks` (`object` *(Required)*)
+  - `total` (`integer` *(Required)*)
+  - `open` (`integer` *(Required)*)
+  - `to_check` (`integer` *(Required)*)
+  - `completed` (`integer` *(Required)*)
+  - `cancelled` (`integer` *(Required)*)
+  - `late` (`integer` *(Required)*)
+  - `hours` (`number` *(Required)*)
+  - `completed_percent` (`integer` *(Required)*) — Without cancelled tasks
+- `certificates` (`object` *(Required)*)
+  - `total` (`integer` *(Required)*)
+  - `for_outings` (`integer` *(Required)*)
+  - `for_tasks` (`integer` *(Required)*)
+  - `for_60_hours` (`integer` *(Required)*)
+- `genders` (`array<StatisticsGroup>` *(Required)*)
+- `age_groups` (`array<StatisticsGroup>` *(Required)*)
+- `colleges` (`array<StatisticsGroup>` *(Required)*)
+- `cities` (`array<StatisticsGroup>` *(Required)*)
+- `blood_groups` (`array<object>` *(Required)*)
+  - `name` (`string` *(Required)*)
+  - `volunteers` (`integer` *(Required)*)
+- `interests` (`array<object>` *(Required)*)
+  - `name` (`string` *(Required)*)
+  - `volunteers` (`integer` *(Required)*)
+- `months` (`array<object>` *(Required)*)
+  - `month` (`string` *(Required)*) — YYYY-MM
+  - `new_volunteers` (`integer` *(Required)*)
+  - `outings` (`integer` *(Required)*)
+  - `active_volunteers` (`integer` *(Required)*)
+  - `hours` (`number` *(Required)*)
+- `categories` (`array<object>` *(Required)*)
+  - `name` (`string` *(Required)*)
+  - `outings` (`integer` *(Required)*)
+  - `participations` (`integer` *(Required)*)
+  - `hours` (`number` *(Required)*)
+- `ranks` (`array<object>` *(Required)*)
+  - `name` (`string` *(Required)*)
+  - `min_hours` (`number` *(Required)*)
+  - `volunteers` (`integer` *(Required)*)
+- `badges` (`array<object>` *(Required)*)
+  - `name` (`string` *(Required)*)
+  - `volunteers` (`integer` *(Required)*)
+- `top_volunteers` (`array<object>` *(Required)*)
+  - `user_id` (`string` *(Required)* [format: `uuid`])
+  - `name` (`string` *(Required)*)
+  - `hours` (`number` *(Required)*)
+  - `activities` (`integer` *(Required)*)
+- `top_outings` (`array<object>` *(Required)*)
+  - `event_id` (`string` *(Required)* [format: `uuid`])
+  - `title` (`string` *(Required)*)
+  - `event_date` (`string` *(Required)* [format: `date`])
+  - `volunteers` (`integer` *(Required)*)
+  - `hours` (`number` *(Required)*)
 
 ### AdminDashboard
 

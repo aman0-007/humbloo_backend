@@ -15,6 +15,7 @@ const router = express.Router();
 router.use(authenticate, requireRole('admin'));
 
 router.get('/dashboard-stats', stats.adminDashboard);
+router.get('/statistics', stats.statistics);
 
 // Events
 const eventId = validate({ params: eventsSchema.idParams });

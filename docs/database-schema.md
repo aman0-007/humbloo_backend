@@ -1,11 +1,12 @@
 # Chembur Samithi Seva - Database Schema Documentation
 
-This document outlines the PostgreSQL database architecture for the Chembur Samithi Seva Management System, split across three SQL migration files:
+This document outlines the PostgreSQL database architecture for the Chembur Samithi Seva Management System, split across four SQL migration files:
 - `migrations/0001_schema_and_indexes.up.sql` — extension, ENUM types, tables, constraints, and indexes
 - `migrations/0002_functions_triggers_and_views.up.sql` — PL/pgSQL functions, triggers, and views
 - `migrations/0003_seed_data.up.sql` — certificate templates, ranks, and badges
+- `migrations/0004_rank_names.up.sql` — the names of the ranks
 
-Docker runs all three automatically in order before starting the API.
+Docker runs all of them automatically in order before starting the API.
 
 ## 1. Custom ENUM Types
 
@@ -87,7 +88,7 @@ Verifiable credentials for event completion, task completion, and the 60-hour ma
 
 ### `ranks`
 Seniority tiers based on total hours: `rank_id`, `name` (unique), `min_hours` (unique via `idx_ranks_min_hours_unique`), `icon_name`, `color_hex`, `created_at`.  
-Seeded ranks: `Neev Initiate` (0), `Spark of Change` (15), `Guiding Light` (30), `Values Catalyst` (45), `Neev Ambassador` (60), `Neev Luminary` (80), `Neev Visionary` (100).
+Ranks: `New Friend` (0), `Helping Hand` (15), `Steady Light` (30), `Warm Heart` (45), `Torchbearer` (60), `Community Pillar` (80), `Living Example` (100). The app knows them by their hours.
 
 ### `badges`
 Achievement rules: `badge_id`, `name` (unique), `description`, `icon_name`, `target_category` (nullable), `criteria_metric` (`hours` | `events_count`), `criteria_value`, `is_active`, `created_at`.  

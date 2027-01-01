@@ -6,4 +6,5 @@ module.exports = {
         sendOk(res, { message: 'Public impact statistics retrieved successfully.', data: await service.getPublicImpact() }),
     adminDashboard: async (_req, res) =>
         sendOk(res, { message: 'Admin dashboard stats retrieved successfully.', data: await service.getAdminDashboard() }),
+    statistics: async (_req, res) => sendOk(res, { message: 'Statistics retrieved successfully.', data: await service.getStatistics() }),
 };

@@ -51,7 +51,7 @@ jobs:
       - name: Migration commands up, down, up
         run: |
           npm run db:up
-          npm run db:down -- 3
+          npm run db:down -- 4
           npm run db:up
           npm run db:status
 

@@ -1,6 +1,7 @@
 const { pool } = require('../../config/database');
 const { env } = require('../../config/env');
 const repository = require('./stats.repository');
+const statistics = require('./statistics.repository');
 
 const IMPACT_CACHE_MS = env.nodeEnv === 'test' ? 0 : 15_000;
 let impactCache = { data: null, expiresAt: 0 };
@@ -77,4 +78,60 @@ async function getAdminDashboard() {
     return { overview, topVolunteers, upcomingEvents, recentActivity };
 }
 
-module.exports = { getPublicImpact, getAdminDashboard };
+const average = (sum, count) => (count > 0 ? round2(sum / count) : 0);
+const withAverage = (rows) => rows.map((r) => ({ ...r, hours: round2(r.hours), average_hours: average(r.hours, r.volunteers) }));
+
+/** Everything for the statistics page of organisers. */
+async function getStatistics() {
+    const [
+        people, genders, ages, colleges, cities, bloodGroups, interests, months, outings, tasks, certificates, badges, topOutings,
+        categories, ranks, topVolunteers,
+    ] = await Promise.all([
+        statistics.people(pool), statistics.byGender(pool), statistics.byAge(pool), statistics.byCollege(pool), statistics.byCity(pool),
+        statistics.byBloodGroup(pool), statistics.interests(pool), statistics.months(pool), statistics.outings(pool), statistics.tasks(pool),
+        statistics.certificates(pool), statistics.badges(pool), statistics.topOutings(pool),
+        repository.impactByCategory(pool), repository.rankDistribution(pool), repository.topVolunteers(pool),
+    ]);
+    const { hours_of_everybody: hoursOfEverybody, hours, median_hours: medianHours, ...counts } = people;
+    return {
+        generated_at: new Date().toISOString(),
+        people: {
+            ...counts,
+            active_percent: percent(counts.active_volunteers, counts.volunteers),
+            returning_percent: percent(counts.returning_volunteers, counts.active_volunteers),
+        },
+        hours: {
+            total: round2(hoursOfEverybody),
+            average_per_volunteer: average(hours, counts.volunteers),
+            average_per_active_volunteer: average(hours, counts.active_volunteers),
+            median_per_active_volunteer: round2(medianHours),
+            average_per_activity: average(hours, counts.activities),
+        },
+        outings: {
+            ...outings,
+            average_people: round2(outings.average_people),
+            attendance_percent: percent(outings.present, outings.present + outings.absent),
+            filled_percent: percent(outings.present, outings.people_needed),
+        },
+        tasks: { ...tasks, hours: round2(tasks.hours), completed_percent: percent(tasks.completed, tasks.total - tasks.cancelled) },
+        certificates,
+        genders: withAverage(genders),
+        age_groups: withAverage(ages),
+        colleges: withAverage(colleges),
+        cities: withAverage(cities),
+        blood_groups: bloodGroups.map(({ name, volunteers }) => ({ name, volunteers })),
+        interests,
+        months: months.map((m) => ({ ...m, hours: round2(m.hours) })),
+        categories: categories.map((c) => ({
+            name: c.category, outings: c.events_count, participations: c.volunteer_participations, hours: round2(c.hours_logged),
+        })),
+        ranks: ranks.map((r) => ({ name: r.rank_name, min_hours: r.min_hours, volunteers: r.volunteer_count })),
+        badges,
+        top_volunteers: topVolunteers.map((v) => ({
+            user_id: v.user_id, name: `${v.first_name} ${v.last_name}`, hours: Number(v.total_hours_logged), activities: Number(v.total_activities_attended),
+        })),
+        top_outings: topOutings.map((o) => ({ ...o, hours: round2(o.hours) })),
+    };
+}
+
+module.exports = { getPublicImpact, getAdminDashboard, getStatistics };

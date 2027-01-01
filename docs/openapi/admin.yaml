@@ -31,6 +31,38 @@ paths:
           description: Forbidden (Admin role required)
         "500":
           description: Server error
+  /api/admin/statistics:
+    get:
+      summary: Get all statistics
+      description: Totals, averages and groups (gender, age, college, city, month, kind of work) for the statistics page on the website. Volunteers are active accounts with the role volunteer. Only numbers about groups, no private details of single people.
+      tags:
+        - Admin Dashboard
+      responses:
+        "200":
+          description: Statistics retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - message
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  message:
+                    type: string
+                  data:
+                    $ref: "#/components/schemas/AdminStatistics"
+        "401":
+          description: Unauthorized
+        "403":
+          description: Forbidden (Admin role required)
+        "500":
+          description: Server error
   /api/admin/events:
     post:
       summary: Create a new system event
