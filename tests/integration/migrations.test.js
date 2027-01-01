@@ -40,58 +40,69 @@ after(async () => {
     await client.end();
 });
 
-test('single initial schema migrates up, down to empty, and back identically', async () => {
-    assert.equal(all.length, 1, 'initial setup uses one consolidated migration pair');
-    const empty = await snapshot();
+test('every down migration restores exactly the schema from before its up migration', async () => {
+    assert.equal(all.length, 3, 'initial setup uses three separated migration pairs');
+    const beforeSteps = [await snapshot()];
+    for (const _ of all) {
+        await migrator().up(1);
+        beforeSteps.push(await snapshot());
+    }
+    for (let i = all.length - 1; i >= 0; i -= 1) {
+        await migrator().down(1);
+        assert.deepEqual(await snapshot(), beforeSteps[i], `after reverting ${all[i].id}`);
+    }
     await migrator().up();
-    const applied = await snapshot();
-    assert.ok(applied.length > empty.length);
-    await migrator().down(1);
-    assert.deepEqual(await snapshot(), empty);
-    await migrator().up();
-    assert.deepEqual(await snapshot(), applied);
+    assert.deepEqual(await snapshot(), beforeSteps.at(-1));
+    assert.equal((await client.query('SELECT COUNT(*)::int AS c FROM certificate_templates')).rows[0].c, 9);
+    assert.equal((await client.query('SELECT COUNT(*)::int AS c FROM ranks')).rows[0].c, 7);
+    assert.equal((await client.query('SELECT COUNT(*)::int AS c FROM badges')).rows[0].c, 21);
 });
 
 test('an existing database is refused until it is adopted with baseline', async () => {
-    const second = { version: 2, id: '0002_marker', up: 'CREATE TABLE marker (id int PRIMARY KEY)', down: 'DROP TABLE marker' };
-    const two = [all[0], second];
     await client.query(all[0].up);
-    await assert.rejects(migrator(two).up(), /baseline/);
-    await migrator(two).baseline(1);
-    assert.deepEqual(await migrator(two).up(), ['0002_marker']);
-    assert.ok((await migrator(two).status()).every((m) => m.appliedAt));
+    await assert.rejects(migrator().up(), /baseline/);
+    await migrator().baseline(1);
+    assert.equal((await migrator().up()).length, all.length - 1);
+    assert.ok((await migrator().status()).every((m) => m.appliedAt));
 });
 
 test('a failing migration leaves nothing behind, and edited files are detected', async () => {
-    const broken = [all[0], { version: 2, id: '0002_broken', up: 'CREATE TABLE half (id int); SELECT nope;', down: '' }];
-    await assert.rejects(migrator(broken).up(), /0002_broken \(up\) failed and was rolled back/);
+    const broken = [...all, { version: 4, id: '0004_broken', up: 'CREATE TABLE half (id int); SELECT nope;', down: '' }];
+    await assert.rejects(migrator(broken).up(), /0004_broken \(up\) failed and was rolled back/);
     assert.equal((await client.query(`SELECT to_regclass('half') AS t`)).rows[0].t, null);
-    assert.equal((await migrator().status()).filter((m) => m.appliedAt).length, 1);
-    await assert.rejects(migrator([{ ...all[0], up: `${all[0].up} -- edited` }]).up(), /edited after it was applied/);
+    assert.equal((await migrator().status()).filter((m) => m.appliedAt).length, 3);
+    await assert.rejects(migrator([{ ...all[0], up: `${all[0].up} -- edited` }, ...all.slice(1)]).up(), /edited after it was applied/);
 });
 
-test('initial schema enforces escaping, constraints, normalized phones, and soft-deleted event exclusion', async () => {
+test('certificate rules, escaping, constraints, normalized phones, and soft-deleted event exclusion', async () => {
     await migrator().up();
     await client.query(`
-        INSERT INTO users (user_id, first_name, last_name, email, phone_number, password_hash, profession)
-            VALUES ('00000000-0000-4000-8000-000000000001', 'V', '1', 'Quote@Example.org', '+91 98765 43210', 'x', 'x');
+        INSERT INTO users (user_id, first_name, last_name, email, phone_number, password_hash, profession) VALUES
+            ('00000000-0000-4000-8000-000000000001', 'V', '1', 'Quote@Example.org', '+91 98765 43210', 'x', 'x'),
+            ('00000000-0000-4000-8000-000000000002', 'V', '2', 'Second@Example.org', '+91 98765 43211', 'x', 'x');
         INSERT INTO events (event_id, title, status, event_date, start_time, end_time, volunteers_needed, location_name, location_address)
             VALUES ('00000000-0000-4000-8000-0000000000e1', 'A & "B" <C>', 'published', '2026-01-10', '10:00', '12:00', 5, 'x', 'x');
         INSERT INTO attendance (event_id, volunteer_id, status, check_in_time, check_out_time)
             VALUES ('00000000-0000-4000-8000-0000000000e1', '00000000-0000-4000-8000-000000000001', 'present', '2026-01-10T10:00+05:30', '2026-01-10T12:00+05:30');
         UPDATE events SET status = 'completed';`);
 
-    const { description } = (await client.query('SELECT description FROM certificates')).rows[0];
-    assert.ok(description.includes('<p class="cert-text">'));
-    assert.ok(description.includes('A &amp; &quot;B&quot; &lt;C&gt;'));
+    const eventCert = (await client.query(`SELECT description, issued_at FROM certificates WHERE type = 'event'`)).rows[0];
+    assert.ok(eventCert.description.includes('<p class="cert-text">'));
+    assert.ok(eventCert.description.includes('A &amp; &quot;B&quot; &lt;C&gt;'));
+
+    // Certificate target check prevents mismatched event/task/master references
+    await assert.rejects(
+        client.query(`INSERT INTO certificates (user_id, type, event_id) VALUES ('00000000-0000-4000-8000-000000000002', 'master', '00000000-0000-4000-8000-0000000000e1')`),
+        (err) => err.code === '23514'
+    );
 
     // Case-insensitive email and digit-normalized phone uniqueness
     await assert.rejects(
-        client.query(`INSERT INTO users (first_name, last_name, email, password_hash, profession) VALUES ('V', '2', 'quote@example.org', 'x', 'x')`),
+        client.query(`INSERT INTO users (first_name, last_name, email, password_hash, profession) VALUES ('V', '3', 'quote@example.org', 'x', 'x')`),
         (err) => err.code === '23505'
     );
     await assert.rejects(
-        client.query(`INSERT INTO users (first_name, last_name, email, phone_number, password_hash, profession) VALUES ('V', '2', 'other@example.org', '+91-98765-43210', 'x', 'x')`),
+        client.query(`INSERT INTO users (first_name, last_name, email, phone_number, password_hash, profession) VALUES ('V', '3', 'other@example.org', '+91-98765-43210', 'x', 'x')`),
         (err) => err.code === '23505'
     );
     // Negative hours rejected
@@ -102,10 +113,10 @@ test('initial schema enforces escaping, constraints, normalized phones, and soft
     // Unused legacy view is absent
     assert.equal((await client.query(`SELECT to_regclass('active_events_view') AS v`)).rows[0].v, null);
 
-    // Soft-deleting an event excludes its hours from volunteer_totals and master certs
+    // Reassigning a completed task revokes the old assignee's cert and issues one for the new assignee
     await client.query(`
-        INSERT INTO tasks (assigned_to, title, status, hours_awarded)
-            VALUES ('00000000-0000-4000-8000-000000000001', 'Big Task', 'completed', 58);`);
+        INSERT INTO tasks (task_id, assigned_to, title, status, hours_awarded)
+            VALUES ('00000000-0000-4000-8000-0000000000f1', '00000000-0000-4000-8000-000000000001', 'Big Task', 'completed', 58);`);
     const beforeDel = (await client.query(`SELECT revoked_at, issued_at FROM certificates WHERE type = 'master'`)).rows[0];
     assert.equal(beforeDel.revoked_at, null);
 
@@ -117,10 +128,25 @@ test('initial schema enforces escaping, constraints, normalized phones, and soft
     assert.equal(afterAdd.hours_credited, '62.00');
     assert.equal(afterAdd.issued_at.toISOString(), beforeDel.issued_at.toISOString());
 
-    await client.query(`DELETE FROM tasks WHERE task_id = '00000000-0000-4000-8000-0000000000f2'`);
+    // Title update refreshes task certificate HTML description
+    await client.query(`UPDATE tasks SET title = 'Renamed <Task>', assigned_to = '00000000-0000-4000-8000-000000000002' WHERE task_id = '00000000-0000-4000-8000-0000000000f2'`);
+    const taskCerts = (await client.query(`SELECT user_id, revoked_at, description FROM certificates WHERE task_id = '00000000-0000-4000-8000-0000000000f2' ORDER BY user_id`)).rows;
+    assert.equal(taskCerts.length, 2);
+    assert.ok(taskCerts[0].revoked_at, 'previous assignee task cert revoked');
+    assert.equal(taskCerts[1].revoked_at, null, 'new assignee task cert issued');
+    assert.ok(taskCerts[1].description.includes('Renamed &lt;Task&gt;'));
+
+    // Master cert drops below 60 after reassignment; soft-deleting event excludes hours from volunteer_totals
+    const total = (await client.query(`SELECT total_hours_logged FROM volunteer_totals WHERE user_id = '00000000-0000-4000-8000-000000000001'`)).rows[0];
+    assert.equal(total.total_hours_logged, '60.00');
     await client.query(`UPDATE events SET is_deleted = TRUE WHERE event_id = '00000000-0000-4000-8000-0000000000e1'`);
-    const total = (await client.query(`SELECT total_hours_logged FROM volunteer_totals`)).rows[0];
-    assert.equal(total.total_hours_logged, '58.00');
-    const afterDel = (await client.query(`SELECT revoked_at FROM certificates WHERE type = 'master'`)).rows[0];
-    assert.ok(afterDel.revoked_at);
+    const afterSoftDel = (await client.query(`SELECT total_hours_logged FROM volunteer_totals WHERE user_id = '00000000-0000-4000-8000-000000000001'`)).rows[0];
+    assert.equal(afterSoftDel.total_hours_logged, '58.00');
+    const masterAfter = (await client.query(`SELECT revoked_at FROM certificates WHERE type = 'master' AND user_id = '00000000-0000-4000-8000-000000000001'`)).rows[0];
+    assert.ok(masterAfter.revoked_at);
+
+    // Deleting attendance revokes the event certificate
+    await client.query(`DELETE FROM attendance WHERE event_id = '00000000-0000-4000-8000-0000000000e1' AND volunteer_id = '00000000-0000-4000-8000-000000000001'`);
+    const eventCertAfter = (await client.query(`SELECT revoked_at FROM certificates WHERE type = 'event'`)).rows[0];
+    assert.ok(eventCertAfter.revoked_at);
 });

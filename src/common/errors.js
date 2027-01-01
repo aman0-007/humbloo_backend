@@ -32,6 +32,7 @@ const CONSTRAINT_MESSAGES = {
     unique_volunteer_per_event: 'You are already registered for this event.',
     unique_event_certificate: 'A certificate already exists for this volunteer and event.',
     unique_task_certificate: 'A certificate already exists for this volunteer and task.',
+    chk_certificate_target: 'Certificate target does not match its certificate type.',
     idx_certificates_master_unique: 'A master certificate already exists for this volunteer.',
 };
 

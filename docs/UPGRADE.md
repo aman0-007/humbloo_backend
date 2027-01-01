@@ -28,7 +28,7 @@ These were published in the Git history of this public repository, so treat them
    To wipe and rebuild a local database cleanly: `npm run db:reset -- --force` (or `make docker-wipe force=1 && make docker-up` with Docker).
 5. Restart the API and check `/api/ready`.
 
-To roll back the single initial migration (`0001_initial_schema`), run `npm run db:down -- 1` (this drops all tables, views, triggers, functions, and enum types).
+To roll back all three initial migrations (`0001_schema_and_indexes`, `0002_functions_triggers_and_views`, `0003_seed_data`), run `npm run db:down -- 3` (this drops all seed data, views, triggers, functions, tables, and enum types).
 
 ## What the initial schema enforces
 

@@ -1,0 +1,24 @@
+-- Removes all tables and enum types. ALL DATA IS LOST.
+-- The database itself and pgcrypto extension are kept.
+
+DROP TABLE IF EXISTS gallery_posts CASCADE;
+DROP TABLE IF EXISTS user_badges CASCADE;
+DROP TABLE IF EXISTS badges CASCADE;
+DROP TABLE IF EXISTS ranks CASCADE;
+DROP TABLE IF EXISTS certificates CASCADE;
+DROP TABLE IF EXISTS certificate_templates CASCADE;
+DROP TABLE IF EXISTS task_timeline CASCADE;
+DROP TABLE IF EXISTS tasks CASCADE;
+DROP TABLE IF EXISTS event_timeline CASCADE;
+DROP TABLE IF EXISTS attendance CASCADE;
+DROP TABLE IF EXISTS events CASCADE;
+DROP TABLE IF EXISTS users CASCADE;
+
+DROP TYPE IF EXISTS event_category CASCADE;
+DROP TYPE IF EXISTS certificate_type CASCADE;
+DROP TYPE IF EXISTS badge_metric CASCADE;
+DROP TYPE IF EXISTS task_status CASCADE;
+DROP TYPE IF EXISTS event_lifecycle_status CASCADE;
+DROP TYPE IF EXISTS blood_group_type CASCADE;
+DROP TYPE IF EXISTS attendance_status CASCADE;
+DROP TYPE IF EXISTS user_role CASCADE;

@@ -1,6 +1,11 @@
 # Chembur Samithi Seva - Database Schema Documentation
 
-This document outlines the PostgreSQL database architecture for the Chembur Samithi Seva Management System (`migrations/0001_initial_schema.up.sql`). PL/pgSQL triggers automate hours calculation, certificates, and volunteer badges, and Docker runs the migration automatically before starting the API.
+This document outlines the PostgreSQL database architecture for the Chembur Samithi Seva Management System, split across three SQL migration files:
+- `migrations/0001_schema_and_indexes.up.sql` — extension, ENUM types, tables, constraints, and indexes
+- `migrations/0002_functions_triggers_and_views.up.sql` — PL/pgSQL functions, triggers, and views
+- `migrations/0003_seed_data.up.sql` — certificate templates, ranks, and badges
+
+Docker runs all three automatically in order before starting the API.
 
 ## 1. Custom ENUM Types
 
@@ -83,7 +88,7 @@ Verifiable credentials for event completion, task completion, and the 60-hour ma
 * **Primary Key:** `certificate_id` (UUID)
 * **Foreign Keys:** `user_id` (`ON DELETE CASCADE`), `event_id` (optional, `ON DELETE CASCADE`), `task_id` (optional, `ON DELETE CASCADE`)
 * **Key Fields:** `type`, `hours_credited` (`NUMERIC(7,2)`, `>= 0`), `description` (HTML-escaped), `issued_at`, `revoked_at`
-* **Constraints / Unique Indexes:** `unique_event_certificate`, `unique_task_certificate`, `idx_certificates_master_unique`
+* **Constraints / Unique Indexes:** `unique_event_certificate`, `unique_task_certificate`, `chk_certificate_target` (enforces `master`/`event`/`task` target columns), `idx_certificates_master_unique`
 
 ### `ranks`
 Seniority tiers based on total hours: `rank_id`, `name` (unique), `min_hours` (unique via `idx_ranks_min_hours_unique`), `icon_name`, `color_hex`, `created_at`.  
@@ -107,7 +112,7 @@ Composite PK `(user_id, badge_id)` with `awarded_at`.
 
 ## 6. Functions & Triggers
 
-Helper functions: `html_escape(TEXT)`, `certificate_text(...)`, `sync_event_certificates(event_id, user_id)`, `sync_master_certificate(user_id)` (advisory lock per user, excludes soft-deleted events, preserves `issued_at` unless re-issuing after revocation).
+Helper functions: `html_escape(TEXT)`, `certificate_text(...)`, `sync_event_certificates(event_id, user_id)`, `sync_master_certificate(user_id)` (advisory lock per user, excludes soft-deleted events). All three certificate types preserve `issued_at` while active and refresh `issued_at` only when re-issuing after revocation.
 
 | Event / Change | Trigger | Effect |
 | :--- | :--- | :--- |
@@ -115,8 +120,8 @@ Helper functions: `html_escape(TEXT)`, `certificate_text(...)`, `sync_event_cert
 | `attendance` insert or time update | `trigger_calculate_hours` (`BEFORE`) | Calculates `hours_logged` rounded to 0.5h (skipped when `sevalog.manual_hours = 'on'`) |
 | `events` status insert/update | `trigger_event_completed_at` (`BEFORE`) | Sets `completed_at` once when transitioning to `completed` |
 | `events` status becomes `completed` | `trigger_event_certificates` | Issues/updates/revokes event certificates for present volunteers with `hours_logged > 0` |
-| `attendance` insert/update | `trigger_attendance_certificates` | Keeps event certificate in sync after `completed_at` is set |
-| `tasks` insert/update | `trigger_task_certificates` | Issues, updates, or revokes task certificate (`status = 'completed'`, not deleted, `hours_awarded > 0`) |
+| `attendance` insert/update/delete | `trigger_attendance_certificates` | Keeps event certificate in sync after `completed_at` is set |
+| `tasks` insert/update (`status`, `hours_awarded`, `is_deleted`, `assigned_to`, `title`) | `trigger_task_certificates` | Issues, updates, reassigns, or revokes task certificate (`status = 'completed'`, not deleted, `hours_awarded > 0`) |
 | `attendance` insert/update/delete | `trigger_attendance_master` | Syncs 60-hour master certificate |
 | `tasks` insert/update/delete or `assigned_to` change | `trigger_task_master` | Syncs 60-hour master certificate for old/new assignee |
 | `events.is_deleted` toggled | `trigger_event_deleted_master` | Recalculates master certificates for present volunteers |
