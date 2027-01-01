@@ -22,7 +22,7 @@ const DYNAMIC_STATUS = `(CASE
     ELSE 'ongoing'
 END)`;
 
-const HAS_ENDED = `(CURRENT_TIMESTAMP > ${EVENT_END})`;
+const HAS_ENDED = `(CURRENT_TIMESTAMP >= ${EVENT_END})`;
 
 /** Escape %, _ and \ so user input is matched literally in ILIKE. */
 const likePattern = (text) => `%${text.replace(/[\\%_]/g, '\\$&')}%`;

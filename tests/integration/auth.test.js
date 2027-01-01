@@ -162,4 +162,10 @@ test('non-string login email, /api prefix edge cases, logout CSRF, and resend me
     const cookie = signedIn.headers.get('set-cookie').split(';')[0];
     assert.equal((await request('POST', '/api/auth/logout', { headers: { cookie, origin: 'https://evil.test' } })).body.code, 'ORIGIN_REJECTED');
     assert.equal((await request('POST', '/api/auth/logout', { headers: { cookie, origin: 'http://frontend.test' } })).status, 200);
+
+    await createVolunteer({ phoneNumber: '+91 98111 22233' });
+    const dupPhone = await request('POST', '/api/auth/register', {
+        body: { firstName: 'Dup', lastName: 'Phone', email: 'dup-phone@example.org', password: PASSWORD, collegeName: 'C', phoneNumber: '+91-98111-22233' },
+    });
+    assert.equal(dupPhone.status, 409);
 });

@@ -137,7 +137,8 @@ const updateManually = (eventId, find, input, adminId) =>
         const leavingPresent = current.status === 'present' && targetStatus !== 'present';
         const clearsATime = ['check_in_time', 'check_out_time'].some((key) => rest[key] === null && current[key] !== null);
         const resolvedHours = hours ?? (clearsATime || leavingPresent ? 0 : undefined);
-        const changes = { ...rest, status, hours_logged: resolvedHours };
+        const clearedTimes = leavingPresent ? { check_in_time: null, check_out_time: null } : {};
+        const changes = { ...rest, ...clearedTimes, status, hours_logged: resolvedHours };
         const payload = { ...changes, ...defaultTimes(event, current, changes, event.db_now), marked_by: adminId };
 
         // Save in a single UPDATE; when explicit hours are supplied, tell the trigger not to overwrite them

@@ -28,6 +28,7 @@ const CONSTRAINT_MESSAGES = {
     users_email_key: 'An account with this email already exists.',
     idx_users_email_lower_unique: 'An account with this email already exists.',
     users_phone_number_key: 'An account with this phone number already exists.',
+    idx_users_phone_digits_unique: 'An account with this phone number already exists.',
     unique_volunteer_per_event: 'You are already registered for this event.',
     unique_event_certificate: 'A certificate already exists for this volunteer and event.',
     unique_task_certificate: 'A certificate already exists for this volunteer and task.',

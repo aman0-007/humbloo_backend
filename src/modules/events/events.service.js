@@ -35,7 +35,8 @@ const update = (eventId, changes, adminId) =>
 
         const defined = Object.fromEntries(Object.entries(changes).filter(([, v]) => v !== undefined));
         const merged = { ...current, ...defined };
-        const scheduleChanged = merged.event_date !== current.event_date || merged.start_time !== current.start_time;
+        const scheduleChanged =
+            merged.event_date !== current.event_date || merged.start_time.slice(0, 5) !== current.start_time.slice(0, 5);
         rules.assertValidEvent(merged, { mustBeInFuture: scheduleChanged, now: current.db_now });
         const registered = await repository.countRegistered(client, eventId);
         if (merged.max_volunteers != null && merged.max_volunteers < registered) {
@@ -92,7 +93,7 @@ const cancel = transition({
     from: ['draft', 'published'], to: 'cancelled', error: 'Only Draft or Published events can be cancelled.', action: ACTIONS.cancelled,
     before: async (client, event) => {
         await attendance.setStatusForEvent(client, event.event_id, ['registered', 'waitlisted', 'absent'], 'withdrawn');
-        await attendance.checkOutRemaining(client, event.event_id, event.db_now);
+        await attendance.checkOutRemaining(client, event.event_id, new Date(Math.min(event.db_now.getTime(), event.ends_at.getTime())));
         return { registration_open: false };
     },
 });
@@ -109,7 +110,9 @@ const remove = (eventId, adminId) =>
         const isOpen = ['draft', 'published'].includes(event.status);
         if (isOpen) {
             await attendance.setStatusForEvent(client, eventId, ['registered', 'waitlisted', 'absent'], 'withdrawn');
-            if (event.status === 'published') await attendance.checkOutRemaining(client, eventId, event.db_now);
+            if (event.status === 'published') {
+                await attendance.checkOutRemaining(client, eventId, new Date(Math.min(event.db_now.getTime(), event.ends_at.getTime())));
+            }
         }
         const updated = await repository.update(client, eventId, {
             is_deleted: true, deleted_at: event.db_now, deleted_by: adminId, status: isOpen ? 'cancelled' : undefined,

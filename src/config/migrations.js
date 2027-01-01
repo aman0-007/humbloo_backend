@@ -92,8 +92,7 @@ function createMigrator(client, { migrations = loadMigrations(), log = console.l
     async function assertAdopted(done) {
         if (!done.length && (await tableExists('users'))) {
             throw new Error(
-                'This database already has tables but no migration history. If it was created with the old SQL files, ' +
-                    'run "baseline 2" once (it changes no data) and then "up" again.'
+                'This database already has tables but no migration history. Run "baseline <number>" once (it changes no data) and then "up" again.'
             );
         }
     }

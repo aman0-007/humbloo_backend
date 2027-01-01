@@ -134,9 +134,10 @@ test('gallery: publish, show and delete', async () => {
     const [listed] = (await request('GET', '/api/public/gallery')).body.data;
     const image = await request('GET', `/api${listed.image_path}`);
     assert.equal(image.headers.get('content-type'), 'image/png');
+    assert.match(image.headers.get('cache-control') || '', /immutable/);
     const etag = image.headers.get('etag');
     assert.ok(etag);
-    assert.equal((await request('GET', `/api${listed.image_path}`, { headers: { 'If-None-Match': etag } })).status, 304);
+    assert.equal((await request('GET', `/api${listed.image_path}`, { headers: { 'If-None-Match': `"other", W/${etag}` } })).status, 304);
     assert.equal((await request('DELETE', `/api/admin/gallery/${listed.post_id}`, { token: admin.token })).status, 200);
     assert.equal((await request('GET', `/api${listed.image_path}`)).status, 404);
 

@@ -4,6 +4,15 @@ const { notFound } = require('../../common/errors');
 const { sendOk, paginationMeta, splitCount } = require('../../common/http');
 const repository = require('./gallery.repository');
 
+const matchesEtag = (header, etag) => {
+    if (!header) return false;
+    const target = etag.replace(/^W\//, '');
+    return header.split(',').some((part) => {
+        const tag = part.trim();
+        return tag === '*' || tag.replace(/^W\//, '') === target;
+    });
+};
+
 // Simple CRUD without business rules, so there is no service layer here.
 module.exports = {
     list: async (req, res) => {
@@ -18,11 +27,11 @@ module.exports = {
         const etag = `"${crypto.createHash('sha256').update(image.image_data).digest('hex').slice(0, 32)}"`;
         res.set({
             'Content-Type': image.image_type,
-            'Cache-Control': 'public, max-age=86400',
+            'Cache-Control': 'public, max-age=86400, immutable',
             'Cross-Origin-Resource-Policy': 'cross-origin',
             ETag: etag,
         });
-        if (req.headers['if-none-match'] === etag) return res.status(304).end();
+        if (matchesEtag(req.headers['if-none-match'], etag)) return res.status(304).end();
         return res.send(image.image_data);
     },
     create: async (req, res) =>

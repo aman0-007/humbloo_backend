@@ -61,7 +61,7 @@ async function changePassword(userId, { currentPassword, newPassword }) {
     if (!(await verifyPassword(currentPassword, user.password_hash))) {
         throw badRequest('Incorrect current password.', 'INVALID_CURRENT_PASSWORD');
     }
-    const updated = await repository.updatePassword(pool, userId, await hashPassword(newPassword));
+    const updated = await repository.updatePassword(pool, userId, await hashPassword(newPassword), user.password_hash);
     if (!updated) throw unauthorized('Session expired. Please log in again.', 'TOKEN_REVOKED');
     return { token: signSessionToken(updated) };
 }

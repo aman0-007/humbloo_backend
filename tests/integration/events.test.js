@@ -248,4 +248,37 @@ test('regressions: delete checks out present, absent cannot re-register, manual 
     const beyond = (await request('GET', '/api/admin/events?limit=1&offset=999', { token: admin.token })).body;
     assert.equal(beyond.data.length, 0);
     assert.ok(beyond.pagination.totalRecords >= 2);
+
+    // Leaving present clears stale timestamps and resets hours to 0
+    const leftPresent = await request('PUT', `/api/admin/events/${id3}/attendance`, {
+        token: admin.token,
+        body: { volunteer_id: b.userId, status: 'absent' },
+    });
+    assert.equal(leftPresent.body.data.hours_logged, '0.00');
+    assert.equal(leftPresent.body.data.check_in_time, null);
+    assert.equal(leftPresent.body.data.check_out_time, null);
+
+    // Editing a started event with unchanged HH:MM start_time succeeds, and deleting an overdue event caps checkout at ends_at
+    const id4 = await createEvent(admin, { max_volunteers: 2 });
+    await signUp(a, id4);
+    await moveEvent(id4, { date: inDays(-2), start: '10:00', end: '12:00' });
+    assert.equal(
+        (await request('PUT', `/api/admin/events/${id4}`, { token: admin.token, body: { start_time: '10:00', description: 'Updated' } })).status,
+        200
+    );
+    assert.equal(
+        (await request('PUT', `/api/admin/events/${id4}/attendance`, { token: admin.token, body: { volunteer_id: a.userId, status: 'present', check_in_time: `${inDays(-2)}T10:00` } })).status,
+        200
+    );
+    await request('DELETE', `/api/admin/events/${id4}`, { token: admin.token });
+    const capped = (await pool.query('SELECT hours_logged FROM attendance WHERE event_id = $1 AND volunteer_id = $2', [id4, a.userId])).rows[0];
+    assert.equal(capped.hours_logged, '2.00', 'overdue delete caps checkout at event end time');
+
+    // Upcoming published events appear before past/non-upcoming events in volunteer list
+    const upcomingId = await createEvent(admin, { title: 'Future Drive' });
+    const volEvents = (await request('GET', '/api/volunteer/events', { token: a.token })).body.data;
+    const upcomingIdx = volEvents.findIndex((e) => e.event_id === upcomingId);
+    const firstClosedIdx = volEvents.findIndex((e) => e.status !== 'published');
+    assert.ok(upcomingIdx >= 0);
+    assert.ok(firstClosedIdx === -1 || upcomingIdx < firstClosedIdx);
 });

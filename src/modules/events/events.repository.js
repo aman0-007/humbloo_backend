@@ -144,7 +144,9 @@ const listForVolunteer = async (db, userId) =>
                  e.status IN ('published', 'completed', 'cancelled')
                  OR (e.status = 'archived' AND mine.status = 'present')
              )
-             ORDER BY e.event_date, e.start_time, e.event_id
+             ORDER BY (CASE WHEN e.status = 'published' AND CURRENT_TIMESTAMP < ${EVENT_END} THEN 0 ELSE 1 END),
+                      CASE WHEN e.status = 'published' AND CURRENT_TIMESTAMP < ${EVENT_END} THEN e.event_date END ASC,
+                      e.event_date DESC, e.start_time ASC, e.event_id
              LIMIT 200`,
             [userId]
         )

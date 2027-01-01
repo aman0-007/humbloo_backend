@@ -48,4 +48,5 @@ test('registration status text', () => {
     assert.equal(closesIn(30), 'Closes tomorrow');
     assert.equal(closesIn(1), 'Closes in 1 hour');
     assert.equal(closesIn(0.5), 'Closes soon');
+    assert.equal(closesIn(0), 'Closed');
 });

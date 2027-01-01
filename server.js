@@ -1,5 +1,6 @@
 const { env } = require('./src/config/env');
 const { pool } = require('./src/config/database');
+const mailer = require('./src/common/mailer');
 const app = require('./src/app');
 
 const SHUTDOWN_TIMEOUT_MS = 10_000;
@@ -12,6 +13,7 @@ async function start() {
     server.headersTimeout = 66_000;
     server.on('error', async (err) => {
         console.error('[server] server error:', err.message);
+        mailer.close();
         await pool.end().catch(() => {});
         process.exit(1);
     });
@@ -24,6 +26,7 @@ async function start() {
         setTimeout(() => process.exit(1), SHUTDOWN_TIMEOUT_MS).unref();
         server.closeIdleConnections?.();
         server.close(async (err) => {
+            mailer.close();
             await pool.end().catch((poolErr) => console.error('[database] shutdown error:', poolErr.message));
             process.exit(err ? 1 : 0);
         });

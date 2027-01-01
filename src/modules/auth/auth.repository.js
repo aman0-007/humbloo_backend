@@ -21,7 +21,8 @@ const findConflicts = async (db, { email = null, phone = null, exceptUserId = nu
              WHERE (
                  LOWER(email) = LOWER($1::text)
                  OR ($2::text IS NOT NULL AND regexp_replace(phone_number, '\\D', '', 'g') = regexp_replace($2::text, '\\D', '', 'g'))
-             ) AND ($3::uuid IS NULL OR user_id <> $3::uuid)`,
+             ) AND ($3::uuid IS NULL OR user_id <> $3::uuid)
+             ORDER BY is_active DESC`,
             [email, phone, exceptUserId]
         )
     ).rows;

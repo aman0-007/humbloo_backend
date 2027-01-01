@@ -22,4 +22,6 @@ async function sendMail({ to, subject, text, html }) {
     return transporter.sendMail({ from: env.email.from || `"Sevalog Team" <${env.email.user}>`, to, subject, text, html });
 }
 
-module.exports = { isConfigured, sendMail };
+const close = () => transporter?.close();
+
+module.exports = { isConfigured, sendMail, close };

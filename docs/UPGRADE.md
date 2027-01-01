@@ -19,25 +19,23 @@ These were published in the Git history of this public repository, so treat them
    - `CORS_ORIGINS`: any other website address that calls the API
    - `APP_URL` is no longer used.
 3. `npm ci --omit=dev` (the project now uses `package-lock.json`; `bun.lock` is gone)
-4. Tell the migration tool what the database already has, then upgrade:
+4. Build the fresh initial schema (or reset a disposable database):
 
-   ```bash
-   npm run db:baseline -- 2
-   ```
    ```bash
    npm run db:up
    ```
 
-   Use `baseline 1` if the file `db_initialization002.up.sql` (rounding hours to 30 minutes) was never applied.
+   To wipe and rebuild a local database cleanly: `npm run db:reset -- --force` (or `make docker-wipe force=1 && make docker-up` with Docker).
 5. Restart the API and check `/api/ready`.
 
-To go back: restore the backup, or run `npm run db:down -- 7` (after `baseline 2`) or `npm run db:down -- 8` (after `baseline 1`) and start the old version. Note that rolling back `0006` drops all `gallery_posts` data.
+To roll back the single initial migration (`0001_initial_schema`), run `npm run db:down -- 1` (this drops all tables, views, triggers, functions, and enum types).
 
-## What the migrations change in existing data
+## What the initial schema enforces
 
-- Registration deadlines later than the end of their event are moved to the end.
-- Certificates of volunteers who were later marked as not present, and of deleted or non-completed tasks, are revoked. The verification page then says so. Older certificates with 0 hours stay valid.
-- Migration `0009` repairs any certificate descriptions affected by naive HTML escaping in `0005`, resyncs master certificates, excludes soft-deleted events from stats/ranks/master certificates/badges, enforces case-insensitive email uniqueness (resolve any pre-existing case-only duplicate emails before running `0009`), and adds missing unique/query indexes.
+- Registration deadlines are validated against event end time in `Asia/Kolkata`.
+- Certificate descriptions are HTML-escaped; event and task certificates follow corrections and revoke cleanly when eligibility disappears. Master certificates require at least 60 active hours and preserve original `issued_at` while active.
+- Soft-deleted events are excluded from stats, ranks, badges, and master certificates.
+- Case-insensitive email uniqueness (`idx_users_email_lower_unique`) and digit-normalized phone uniqueness (`idx_users_phone_digits_unique`) are enforced in PostgreSQL.
 
 ## What behaves differently
 

@@ -99,10 +99,10 @@ GitHub must be able to reach the database. If it only listens on the server itse
 The files are ordinary SQL. Record the change yourself, so the tools know about it:
 
 ```bash
-psql "$DATABASE_URL" -v ON_ERROR_STOP=1 --single-transaction -f migrations/0006_gallery.up.sql -c "INSERT INTO schema_migrations (version, name) VALUES (6, '0006_gallery')"
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 --single-transaction -f migrations/0001_initial_schema.up.sql -c "INSERT INTO schema_migrations (version, name) VALUES (1, '0001_initial_schema')"
 ```
 ```bash
-psql "$DATABASE_URL" -v ON_ERROR_STOP=1 --single-transaction -f migrations/0006_gallery.down.sql -c "DELETE FROM schema_migrations WHERE version = 6"
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 --single-transaction -f migrations/0001_initial_schema.down.sql -c "DELETE FROM schema_migrations WHERE version = 1"
 ```
 
 `schema_migrations` is created by the first `db:up` or `db:baseline`.

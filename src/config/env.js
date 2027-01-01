@@ -69,10 +69,11 @@ const schema = z
         if (v.NODE_ENV === 'production' && !v.FRONTEND_URL) {
             ctx.addIssue({ code: 'custom', path: ['FRONTEND_URL'], message: 'is required in production (used in links in emails)' });
         }
-        if (v.NODE_ENV === 'production' && v.FRONTEND_URL && !v.FRONTEND_URL.startsWith('https://')) {
+        const frontendProtocol = v.FRONTEND_URL ? new URL(v.FRONTEND_URL).protocol : null;
+        if (v.NODE_ENV === 'production' && v.FRONTEND_URL && frontendProtocol !== 'https:') {
             ctx.addIssue({ code: 'custom', path: ['FRONTEND_URL'], message: 'must use https in production' });
         }
-        if (v.COOKIE_SAME_SITE === 'none' && !v.FRONTEND_URL?.startsWith('https://')) {
+        if (v.COOKIE_SAME_SITE === 'none' && frontendProtocol !== 'https:') {
             ctx.addIssue({ code: 'custom', path: ['COOKIE_SAME_SITE'], message: 'can only be "none" when FRONTEND_URL uses https' });
         }
         for (const raw of v.CORS_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean)) {

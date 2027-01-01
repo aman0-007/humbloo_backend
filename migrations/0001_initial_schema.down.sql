@@ -1,48 +1,44 @@
--- Removes every table, type and function of the application. ALL DATA IS LOST.
--- The database itself is kept.
+-- Removes every view, trigger, function, table and enum type of the application.
+-- ALL DATA IS LOST. The database itself and pgcrypto extension are kept.
 
--- ==========================================
--- 1. DROP VIEWS
--- ==========================================
 DROP VIEW IF EXISTS volunteer_dashboard_stats CASCADE;
-DROP VIEW IF EXISTS active_events_view CASCADE;
+DROP VIEW IF EXISTS volunteer_totals CASCADE;
 
--- ==========================================
--- 2. DROP TRIGGERS & FUNCTIONS
--- ==========================================
--- Generalized Activity Certificate Triggers
-DROP TRIGGER IF EXISTS trigger_auto_event_certificates ON events;
-DROP TRIGGER IF EXISTS trigger_auto_task_certificates ON tasks;
-DROP FUNCTION IF EXISTS generate_activity_certificates() CASCADE;
-
--- Master Certificate Triggers 
-DROP TRIGGER IF EXISTS trig_master_cert_att ON attendance;
-DROP TRIGGER IF EXISTS trig_master_cert_task ON tasks;
-DROP FUNCTION IF EXISTS update_master_certificate() CASCADE;
-
--- Gamification Triggers
 DROP TRIGGER IF EXISTS trigger_evaluate_task_badges ON tasks;
+DROP TRIGGER IF EXISTS trigger_task_master ON tasks;
+DROP TRIGGER IF EXISTS trigger_task_certificates ON tasks;
 DROP TRIGGER IF EXISTS trigger_evaluate_badges ON attendance;
-DROP FUNCTION IF EXISTS trigger_evaluate_badges_func() CASCADE;
-
--- Attendance Hours Triggers
+DROP TRIGGER IF EXISTS trigger_attendance_master ON attendance;
+DROP TRIGGER IF EXISTS trigger_attendance_certificates ON attendance;
 DROP TRIGGER IF EXISTS trigger_calculate_hours ON attendance;
-DROP FUNCTION IF EXISTS calculate_attendance_hours() CASCADE;
-
--- Auto-Updated_At Triggers
+DROP TRIGGER IF EXISTS trigger_event_deleted_master ON events;
+DROP TRIGGER IF EXISTS trigger_event_certificates ON events;
+DROP TRIGGER IF EXISTS trigger_event_completed_at ON events;
 DROP TRIGGER IF EXISTS set_timestamp_tasks ON tasks;
 DROP TRIGGER IF EXISTS set_timestamp_events ON events;
 DROP TRIGGER IF EXISTS set_timestamp_users ON users;
+
+DROP FUNCTION IF EXISTS trigger_evaluate_badges_func() CASCADE;
+DROP FUNCTION IF EXISTS event_deleted_master() CASCADE;
+DROP FUNCTION IF EXISTS task_changed_master() CASCADE;
+DROP FUNCTION IF EXISTS attendance_changed_master() CASCADE;
+DROP FUNCTION IF EXISTS sync_master_certificate(UUID) CASCADE;
+DROP FUNCTION IF EXISTS task_changed_certificates() CASCADE;
+DROP FUNCTION IF EXISTS attendance_changed_certificates() CASCADE;
+DROP FUNCTION IF EXISTS event_completed_certificates() CASCADE;
+DROP FUNCTION IF EXISTS sync_event_certificates(UUID, UUID) CASCADE;
+DROP FUNCTION IF EXISTS certificate_text(certificate_type, event_category, TEXT, NUMERIC) CASCADE;
+DROP FUNCTION IF EXISTS html_escape(TEXT) CASCADE;
+DROP FUNCTION IF EXISTS calculate_attendance_hours() CASCADE;
+DROP FUNCTION IF EXISTS set_event_completed_at() CASCADE;
 DROP FUNCTION IF EXISTS update_modified_column() CASCADE;
 
--- ==========================================
--- 3. DROP TABLES (Reverse Dependency Order)
--- ==========================================
+DROP TABLE IF EXISTS gallery_posts CASCADE;
 DROP TABLE IF EXISTS user_badges CASCADE;
 DROP TABLE IF EXISTS badges CASCADE;
 DROP TABLE IF EXISTS ranks CASCADE;
 DROP TABLE IF EXISTS certificates CASCADE;
-DROP TABLE IF EXISTS certificate_templates CASCADE; -- NEW: Added the templates table
+DROP TABLE IF EXISTS certificate_templates CASCADE;
 DROP TABLE IF EXISTS task_timeline CASCADE;
 DROP TABLE IF EXISTS tasks CASCADE;
 DROP TABLE IF EXISTS event_timeline CASCADE;
@@ -50,9 +46,6 @@ DROP TABLE IF EXISTS attendance CASCADE;
 DROP TABLE IF EXISTS events CASCADE;
 DROP TABLE IF EXISTS users CASCADE;
 
--- ==========================================
--- 4. DROP ENUM TYPES
--- ==========================================
 DROP TYPE IF EXISTS event_category CASCADE;
 DROP TYPE IF EXISTS certificate_type CASCADE;
 DROP TYPE IF EXISTS badge_metric CASCADE;

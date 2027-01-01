@@ -54,7 +54,7 @@ function registrationStatus(event, now = new Date()) {
     const remaining = new Date(event.registration_deadline) - now;
     const days = Math.floor(remaining / DAY);
     const hours = Math.floor(remaining / HOUR);
-    if (remaining < 0) return 'Closed';
+    if (remaining <= 0) return 'Closed';
     if (days > 1) return `Closes in ${days} days`;
     if (days === 1) return 'Closes tomorrow';
     if (hours > 0) return `Closes in ${hours} hour${hours > 1 ? 's' : ''}`;

@@ -31,13 +31,13 @@ async function getProfile(userId) {
 
 /** Fields that are left out keep their value; empty fields are cleared. */
 async function updateProfile(userId, profile) {
-    const current = await getProfile(userId);
     const columns = toColumns(profile);
+    if (!Object.keys(columns).length) throw badRequest('No valid fields provided for update.');
+    const current = await getProfile(userId);
     const merged = { ...current, ...columns };
     if (!merged.college_name && !merged.profession) {
         throw badRequest('Profile update failed: Either College Name or Profession must be provided.');
     }
-    if (!Object.keys(columns).length) throw badRequest('No valid fields provided for update.');
     return repository.update(pool, userId, columns);
 }
 

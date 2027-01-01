@@ -3,9 +3,6 @@ const { NOW_IST, REGISTERED_COUNT, EVENT_END } = require('../../common/sql');
 const EVENT_HOURS_SQL = `SELECT COALESCE(SUM(a.hours_logged), 0) FROM attendance a JOIN events e ON e.event_id = a.event_id WHERE a.status = 'present' AND e.is_deleted = FALSE`;
 const TASK_HOURS_SQL = `SELECT COALESCE(SUM(hours_awarded), 0) FROM tasks WHERE status = 'completed' AND is_deleted = FALSE`;
 
-/** completed_at survives archiving, so archived events still count as completed. */
-const COMPLETED_EVENTS = `(SELECT COUNT(*) FROM events WHERE completed_at IS NOT NULL AND is_deleted = FALSE)`;
-
 const impactSummary = async (db) =>
     (
         await db.query(`
@@ -91,14 +88,29 @@ const rankDistribution = async (db) =>
 const adminOverview = async (db) =>
     (
         await db.query(`
+            WITH ev AS (
+                SELECT
+                    COUNT(*) FILTER (WHERE completed_at IS NOT NULL)::integer AS total_completed_events,
+                    COUNT(*) FILTER (WHERE status = 'published' AND CURRENT_TIMESTAMP < ${EVENT_END})::integer AS upcoming_published_events,
+                    COUNT(*) FILTER (WHERE status = 'published' AND CURRENT_TIMESTAMP >= ${EVENT_END})::integer AS events_awaiting_completion,
+                    COUNT(*) FILTER (WHERE status = 'draft')::integer AS action_required_drafts
+                FROM events e WHERE e.is_deleted = FALSE
+            ),
+            usr AS (
+                SELECT
+                    COUNT(*) FILTER (WHERE is_active = TRUE)::integer AS total_active_volunteers,
+                    COUNT(*) FILTER (WHERE created_at >= date_trunc('month', ${NOW_IST}) AT TIME ZONE 'Asia/Kolkata')::integer AS new_volunteers_this_month
+                FROM users WHERE role = 'volunteer'
+            )
             SELECT
-                (SELECT COUNT(*)::integer FROM users WHERE role = 'volunteer' AND is_active = TRUE) AS total_active_volunteers,
-                (SELECT COUNT(*)::integer FROM users WHERE role = 'volunteer' AND created_at >= date_trunc('month', ${NOW_IST}) AT TIME ZONE 'Asia/Kolkata') AS new_volunteers_this_month,
+                usr.total_active_volunteers,
+                usr.new_volunteers_this_month,
                 ((${EVENT_HOURS_SQL}) + (${TASK_HOURS_SQL}))::numeric(10,2) AS total_seva_hours,
-                ${COMPLETED_EVENTS}::integer AS total_completed_events,
-                (SELECT COUNT(*)::integer FROM events e WHERE e.is_deleted = FALSE AND e.status = 'published' AND CURRENT_TIMESTAMP < ${EVENT_END}) AS upcoming_published_events,
-                (SELECT COUNT(*)::integer FROM events e WHERE e.is_deleted = FALSE AND e.status = 'published' AND CURRENT_TIMESTAMP >= ${EVENT_END}) AS events_awaiting_completion,
-                (SELECT COUNT(*)::integer FROM events WHERE is_deleted = FALSE AND status = 'draft') AS action_required_drafts`)
+                ev.total_completed_events,
+                ev.upcoming_published_events,
+                ev.events_awaiting_completion,
+                ev.action_required_drafts
+            FROM ev, usr`)
     ).rows[0];
 
 const topVolunteers = async (db) =>
